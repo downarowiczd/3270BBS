@@ -103,6 +103,9 @@ func (s *Session) logon() *store.User {
 		p.Text(2, 1, green, "TERMINAL:").Text(2, 11, turquoise, cutText(s.IP, 19)).Text(2, 31, green, "PORT:").
 			Text(2, 37, turquoise, fmt.Sprintf("%s - %d/Mod%c", s.Via, s.Port, s.term.Model()[0])).
 			Text(2, 56, green, "BUILD:").Text(2, 63, turquoise, Version)
+		if c.ShowLogonStats {
+			p.Text(2, 69, turquoise, fmt.Sprintf("%02d %02d %02d", len(s.srv.Online()), s.srv.Chat.count(), s.srv.fed.count()))
+		}
 		p.Text(4, 26, red, "Welcome to "+c.BBSName).Text(5, 26, red, "a 3270BBS by moshix")
 		logo(p)
 		p.Text(15, 25, blue, "User:")

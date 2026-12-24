@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/downarowiczd/3270BBS/internal/config"
+	"github.com/downarowiczd/3270BBS/internal/federated"
 	"github.com/downarowiczd/3270BBS/internal/market"
 	"github.com/downarowiczd/3270BBS/internal/store"
 	"github.com/downarowiczd/3270BBS/internal/tn3270"
@@ -60,6 +61,8 @@ type Server struct {
 	market   market.Service
 	ai       *assistant
 	nje      *njeDesk
+	news     *federated.News // nil without the keys
+	fed      *fedRoom        // nil without the keys
 
 	pastesNew bool // the directory of the shared files was made just now
 
@@ -261,6 +264,7 @@ func (s *Server) Run() (int, error) {
 			log.Printf("%s not started: %v", name, err)
 		}
 	}
+	s.openFederation()
 	go s.housekeeping()
 	go func() {
 		start := time.Now()

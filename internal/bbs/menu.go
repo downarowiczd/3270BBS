@@ -46,7 +46,7 @@ func (s *Session) mainOptions() []option {
 		{"L", "One Liners", "Short messages to community", s.oneLiners},
 		{"R", "Chat", "Local real-time chat", s.chat},
 		{"U", "User Rolodex", "Look up users", s.rolodex},
-		{"J", "NJE Network", "Messages and commands to other nodes", s.njeScreen},
+		{"J", "NJE Network", "Messages to other systems", s.njeScreen},
 		{"N", "Notes", "Personal notes", s.notes},
 		{"S", "SDSF", "System activity", s.sdsf},
 		{"0", "Edit Profile", "Update your account information", func() { s.profile("") }},
@@ -68,6 +68,8 @@ func (s *Session) extendedOptions() []option {
 		{"G", "Games", "Fun 3270 Games", s.gamesMenu},
 		{"P", "DELTAMON", "Performance monitor", s.deltamon},
 		{"F", "Forex", "Real time forex exchange prices", s.forex},
+		{"R", "Federated Chat", "Worldwide 3270BBS chat", s.fedChat},
+		{"U", "Newsgroups", "Worldwide, federated newsgroups", s.newsgroups},
 		{"Q", "Stock Quotron", "View financial markets data", s.quotron},
 		{"O", "MVS Console", "Operator Console", s.console},
 		{"B", "BASIC", "Program in BASIC", s.basic},
@@ -246,7 +248,8 @@ func (s *Session) choose(v string, extended bool) {
 		m.msg = s.follow(v)
 		return
 	}
-	if strings.HasPrefix(word, "=") {
+	direct := strings.HasPrefix(word, "=")
+	if direct {
 		word, extended = word[1:], false
 	}
 	opts := s.mainOptions()
@@ -254,6 +257,10 @@ func (s *Session) choose(v string, extended bool) {
 		opts = s.extendedOptions()
 	}
 	head, rest, _ := strings.Cut(word, ";")
+	if direct && head == "G" && rest == "" {
+		s.newsgroups()
+		return
+	}
 	for _, o := range opts {
 		if o.key != head {
 			continue

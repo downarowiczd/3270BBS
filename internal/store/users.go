@@ -491,3 +491,38 @@ func (d *DB) Seen(user int64, what string, session int) {
 		ON CONFLICT (user_id) DO UPDATE SET last_activity = excluded.last_activity, activity_type = excluded.activity_type,
 		virtual_session = excluded.virtual_session`, user, Now(), what, session)
 }
+
+// NewsMail is what a user has chosen for the mail about newsgroups.
+type NewsMail struct {
+	UserID int64
+	Name   string
+	Email  string
+	Data   string // subscriptions and visits, in JSON
+	On     string // yes or no
+	Mode   string // daily or all
+}
+
+const newsMailSQL = `SELECT user_id, username, COALESCE(email, ''), COALESCE(newsgroup_data, '{}'), COALESCE(newsgroup_email_delivery, 'no'),
+	COALESCE(newsgroup_email_mode, 'daily') FROM users `
+
+// NewsMail returns the settings of a user.
+func (d *DB) NewsMail(user int64) (NewsMail, error) {
+	return one[NewsMail](d, newsMailSQL+"WHERE user_id = ?", user)
+}
+
+// NewsMailers lists the users who want mail about newsgroups.
+func (d *DB) NewsMailers() ([]NewsMail, error) {
+	return list[NewsMail](d, newsMailSQL+"WHERE newsgroup_email_delivery = 'yes' AND COALESCE(is_closed, 0) = 0")
+}
+
+// SetNewsMail stores the settings of a user.
+func (d *DB) SetNewsMail(user int64, on, mode string) error {
+	_, err := d.exec("UPDATE users SET newsgroup_email_delivery = ?, newsgroup_email_mode = ? WHERE user_id = ?", on, mode, user)
+	return err
+}
+
+// SetNewsData stores the subscriptions and visits of a user.
+func (d *DB) SetNewsData(user int64, data string) error {
+	_, err := d.exec("UPDATE users SET newsgroup_data = ? WHERE user_id = ?", data, user)
+	return err
+}

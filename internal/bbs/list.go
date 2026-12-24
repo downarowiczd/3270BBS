@@ -29,6 +29,7 @@ type table struct {
 	cursor string // field that gets the cursor
 	every  time.Duration
 	wake   <-chan struct{}
+	last   *Panel // as it was shown
 }
 
 // table shows t until a key other than F7 and F8 is pressed. It returns the
@@ -58,6 +59,7 @@ func (s *Session) table(t *table) (r Response, marks []mark, under int) {
 		default:
 			p.Cursor(p.Rows-1, 1)
 		}
+		t.last = p
 		r, tick := s.ShowFor(p, t.every, t.wake)
 		if tick {
 			return Response{Key: tn3270.KeyNone, Values: r.Values}, nil, -1

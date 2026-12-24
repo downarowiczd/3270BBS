@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/downarowiczd/3270BBS/internal/federated"
 )
 
 // MaxPorts is the number of ports one port list may name.
@@ -67,6 +69,8 @@ type Config struct {
 
 	NJE NJE
 
+	News, GlobalChat federated.Server // shared with other systems
+
 	Remotes  []Remote
 	Warnings []string
 }
@@ -80,6 +84,7 @@ func Default() *Config {
 		StartHTTP: true, StartFTP: true, StartProxy: true, PasteTempHTTP: true,
 		DBType: "sqlite3", SQLiteDB: "3270bbs.db",
 		NewUsersSendBan: 14, SMTPDropDimarc: true, FTPLimit: 20, NJE: defaultNJE(),
+		GlobalChat: federated.Server{Name: federated.ChatDatabase},
 	}
 }
 
@@ -155,7 +160,11 @@ func Load(path string) (*Config, error) {
 		"motd": &c.MOTD, "dns_name": &c.DNSName, "tlscert": &c.TLSCert, "tlskey": &c.TLSKey,
 		"db_host": &c.DBHost, "db_user": &c.DBUser, "db_password": &c.DBPassword, "db_name": &c.DBName,
 		"sendgrid_api_key": &c.SendGridKey, "smtp_domain": &c.SMTPDomain, "newsapikey": &c.NewsAPIKey,
-		"openai_api_key": &c.OpenAIKey,
+		"openai_api_key":       &c.OpenAIKey,
+		"newsgroup_db_address": &c.News.Host, "newsgroup_db_port": &c.News.Port, "newsgroup_db_user": &c.News.User,
+		"newsgroup_db_password": &c.News.Password, "newsgroup_db_name": &c.News.Name,
+		"globalchat_db_address": &c.GlobalChat.Host, "globalchat_db_port": &c.GlobalChat.Port, "globalchat_db_user": &c.GlobalChat.User,
+		"globalchat_db_password": &c.GlobalChat.Password,
 	}
 	yes := map[string]*bool{
 		"start_tls": &c.StartTLS, "start_httpd": &c.StartHTTP, "start_ftpd": &c.StartFTP,

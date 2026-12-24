@@ -34,7 +34,7 @@ func (c *Conference) Allows(u *User) bool {
 		return false
 	}
 	for name := range strings.SplitSeq(c.Banned, ",") {
-		if strings.EqualFold(strings.TrimSpace(name), u.Name) {
+		if name = strings.TrimSpace(name); name != "" && strings.EqualFold(name, u.Name) {
 			return false
 		}
 	}
