@@ -87,7 +87,7 @@ func (s *Session) paste() {
 	s.menu.fill = s.clip()
 }
 
-var parseRE = regexp.MustCompile(`^bbs://(topic|post|item|user|conf|chat|paste|poll|group|subject|article)[A-Za-z]*(\d+)$`)
+var parseRE = regexp.MustCompile(`^bbs://(topic|post|item|user|conf|chat|paste|poll|group|subject|article|event)[A-Za-z]*(\d+)$`)
 
 // follow opens what a link refers to. It returns a message if that is not
 // there, or not for this user.
@@ -152,6 +152,8 @@ func (s *Session) follow(link string) string {
 		s.pollView(id)
 	case "group", "subject", "article":
 		return s.followNews(m[1], id)
+	case "event":
+		return s.eventView(id)
 	case "paste":
 		p, err := db.Paste(id)
 		if err != nil {

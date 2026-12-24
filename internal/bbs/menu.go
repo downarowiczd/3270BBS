@@ -40,6 +40,7 @@ func (s *Session) mainOptions() []option {
 	o := []option{
 		{"1", "Conferences", "Organized community discussions", s.conferences},
 		{"2", "My Subscriptions", "Manage conference subscriptions", s.subscriptions},
+		{"P", "New Posts", "What you have not read yet", s.newPosts},
 		{"3", "Search Content", "Full text search", s.searchMenu},
 		{"4", "Mail", "Send and receive Mail", func() { s.mail() }},
 		{"5", "Direct Messages", "Conversations with friends", s.directMessages},
@@ -63,6 +64,7 @@ func (s *Session) mainOptions() []option {
 
 func (s *Session) extendedOptions() []option {
 	return []option{
+		{"E", "Events", "Calendar and reminders", s.events},
 		{"4", "Doors", "Connect to other mainframes", s.doors},
 		{"7", "Marketplace", "Buy and sell items", s.market},
 		{"G", "Games", "Fun 3270 Games", s.gamesMenu},
@@ -101,7 +103,7 @@ type command struct {
 
 func (s *Session) commands() []command {
 	no := func(f func()) func(string) { return func(string) { f() } }
-	return []command{
+	l := []command{
 		{"SD", "SDSF system activity", false, no(s.sdsf)},
 		{"CLOCK", "Wall clock", false, no(s.clockScreen)},
 		{"INFOCOM", "Infocom text adventures", false, no(s.infocom)},
@@ -119,6 +121,10 @@ func (s *Session) commands() []command {
 		{"STOCK", "Stock quote: STOCK <sym>", false, s.stockCommand},
 		{"PASTEBIN", "Share a file via the web", false, no(s.pastebin)},
 		{"POLLS", "Vote in the polls", false, no(s.polls)},
+		{"NEWPOSTS", "Posts you have not read", false, no(s.newPosts)},
+		{"WATCH", "Topics you watch", false, no(s.watchList)},
+		{"EVENTS", "Calendar of events", false, no(s.events)},
+		{"REMIND", "REMIND <when> <text>", false, s.remindCommand},
 		{"HELD", "Your held output", false, func(a string) { s.held(a) }},
 		{"CLEAR", "Clear the link clipboard", false, func(string) { s.setClip(""); s.menu.note = "Link clipboard cleared" }},
 		{"COMMANDS", "Show this command list", false, func(string) { s.menu.window = "commands" }},
@@ -126,6 +132,10 @@ func (s *Session) commands() []command {
 		{"FIREWALL", "Firewall administration", true, no(s.firewallScreen)},
 		{"SMTPMON", "SMTP performance monitor", true, no(s.smtpMonitor)},
 	}
+	if s.User().IsMod() {
+		l = append(l, command{"REPORTS", "Posts that users reported", false, no(s.reports)})
+	}
+	return l
 }
 
 // mainMenu shows the main menu until the line drops or the user logs off.
@@ -133,6 +143,11 @@ func (s *Session) mainMenu() {
 	s.menu.shown = map[string]bool{}
 	if s.greeting != "" {
 		s.menu.note, s.greeting = s.greeting, ""
+	}
+	if s.menu.note == "" && s.User().IsMod() {
+		if l, err := s.srv.DB.Reports(s.User()); err == nil && len(l) > 0 {
+			s.menu.note = plural(len(l), "report") + " waiting for a moderator - type REPORTS"
+		}
 	}
 	for {
 		s.leave = false
@@ -338,8 +353,9 @@ func (s *Session) menuPanel(extended bool, invite *store.Conversation) *Panel {
 		}
 		uc = red
 	}
+	fresh, _ := s.srv.DB.NewPosts(u)
 	for i, l := range [][2]string{{"User ID . :", u.Name}, {"Time. . . :", s.clock(s.now())}, {"Online .  :", strconv.Itoa(len(s.srv.Online()))},
-		{"In chat . :", strconv.Itoa(s.srv.Chat.count())}, {"Unread Msg:", unread}, {"Release . :", Version}, {"Terminal. :", s.term.Model()}} {
+		{"In chat . :", strconv.Itoa(s.srv.Chat.count())}, {"Unread Msg:", unread}, {"Release . :", Version}, {"Terminal. :", s.term.Model()}, {"New Posts :", newCount(fresh)}} {
 		if extended && i > 4 {
 			break
 		}
@@ -390,9 +406,26 @@ func (s *Session) menuPanel(extended bool, invite *store.Conversation) *Panel {
 	return p
 }
 
+// newCount is the number of topics with unread posts, for the menu.
+func newCount(l []store.UnreadTopic) string {
+	switch len(l) {
+	case 0:
+		return "None"
+	case 1:
+		return "1 topic"
+	}
+	return short99(int64(len(l))) + " topics"
+}
+
 func (s *Session) calendar(p *Panel, row int) {
 	now := s.now()
 	first := time.Date(now.Year(), now.Month()+time.Month(s.menu.months), 1, 0, 0, 0, 0, now.Location())
+	busy := map[int]bool{} // days with events
+	if l, err := s.srv.DB.Events(s.User().ID, store.Time(first.Unix()), store.Time(first.AddDate(0, 1, 0).Unix())); err == nil {
+		for _, e := range l {
+			busy[s.local(e.Starts).Day()] = true
+		}
+	}
 	name := first.Format("January   2006")
 	p.Text(row, 58+(21-len(name))/2, blue, name)
 	p.Text(row+1, 58, green, "Su Mo Tu We Th Fr Sa")
@@ -401,8 +434,14 @@ func (s *Session) calendar(p *Panel, row int) {
 		color := white
 		if d.Year() == now.Year() && d.YearDay() == now.YearDay() {
 			color = red
+		} else if busy[d.Day()] {
+			color = yellow
 		}
-		p.Text(r, 58+3*c, color, fmt.Sprintf("%2d", d.Day()))
+		if busy[d.Day()] {
+			p.Text(r, 58+3*c, color, fmt.Sprintf("%2d", d.Day()), underline)
+		} else {
+			p.Text(r, 58+3*c, color, fmt.Sprintf("%2d", d.Day()))
+		}
 		if c++; c == 7 {
 			r, c = r+1, 0
 		}

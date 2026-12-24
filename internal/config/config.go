@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/downarowiczd/3270BBS/internal/federated"
 )
@@ -67,6 +68,10 @@ type Config struct {
 	OpenAIKey           string
 	FTPLimit            int
 
+	BackupTime string // of the daily backup, like 03:30; empty for none
+	BackupDir  string
+	BackupKeep int // number of copies, 0 for all
+
 	NJE NJE
 
 	News, GlobalChat federated.Server // shared with other systems
@@ -84,6 +89,7 @@ func Default() *Config {
 		StartHTTP: true, StartFTP: true, StartProxy: true, PasteTempHTTP: true,
 		DBType:          "sqlite3",
 		NewUsersSendBan: 14, SMTPDropDimarc: true, FTPLimit: 20, NJE: defaultNJE(),
+		BackupDir: "backups", BackupKeep: 7,
 		GlobalChat: federated.Server{Name: federated.ChatDatabase},
 	}
 }
@@ -188,7 +194,7 @@ func Load(path string) (*Config, error) {
 		"httpd_port": &c.HTTPPort, "https_port": &c.HTTPSPort, "ftp_port": &c.FTPPort,
 		"sshd_port": &c.SSHPort, "fingerd_port": &c.FingerPort, "smtp_port": &c.SMTPPort, "db_port": &c.DBPort,
 	}
-	num := map[string]*int{"max_emails_per_day": &c.MaxEmailsPerDay, "ftp_limit": &c.FTPLimit}
+	num := map[string]*int{"max_emails_per_day": &c.MaxEmailsPerDay, "ftp_limit": &c.FTPLimit, "backup_keep": &c.BackupKeep}
 
 	statsSeen := false
 	for _, p := range pairs {
@@ -261,6 +267,18 @@ func Load(path string) (*Config, error) {
 			if v != "" {
 				c.SQLiteDB = v
 			}
+		case "backup_time":
+			if v == "" {
+				c.BackupTime = ""
+			} else if _, err := time.Parse("15:04", v); err != nil {
+				warn("bad time for %s: %s", p.key, v)
+			} else {
+				c.BackupTime = v
+			}
+		case "backup_dir":
+			if v != "" {
+				c.BackupDir = v
+			}
 		case "show_logon_stats":
 			if !statsSeen {
 				c.ShowLogonStats, _ = Bool(v)
@@ -309,6 +327,9 @@ func Load(path string) (*Config, error) {
 	}
 	if !filepath.IsAbs(c.SQLiteDB) {
 		c.SQLiteDB = filepath.Join(filepath.Dir(path), c.SQLiteDB)
+	}
+	if !filepath.IsAbs(c.BackupDir) {
+		c.BackupDir = filepath.Join(filepath.Dir(path), c.BackupDir)
 	}
 	if c.VerifyNewUserEmail && c.SendGridKey == "" {
 		c.Warnings = append(c.Warnings, "Cannot verify new users: no SendGrid key in "+base)

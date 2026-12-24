@@ -449,12 +449,13 @@ func (d *DB) CloseAccount(id int64) error {
 			return err
 		}
 		for _, table := range []string{"notes", "market", "blocked_senders", "conference_subscriptions", "topic_notification_optouts",
-			"activity", "user_activity", "pastedfiles"} {
+			"activity", "user_activity", "pastedfiles", "reading", "topic_reads", "topic_watches", "event_reminders"} {
 			if _, err := d.execOn(t, "DELETE FROM "+table+" WHERE user_id = ?", id); err != nil {
 				return err
 			}
 		}
-		return nil
+		_, err := d.execOn(t, "DELETE FROM events WHERE user_id = ? AND private = 1", id)
+		return err
 	})
 }
 

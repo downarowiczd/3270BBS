@@ -82,7 +82,7 @@ func (m *Message) Body() string {
 	return strings.TrimPrefix(b, "\n")
 }
 
-var noticeRE = regexp.MustCompile(`^New reply in (?:your )?topic "(.*)":`)
+var noticeRE = regexp.MustCompile(`^(?:New reply in (?:your )?|You were mentioned in )topic "(.*)":`)
 
 // NoticeTopic returns the title of the topic a notification is about.
 func (m *Message) NoticeTopic() string {

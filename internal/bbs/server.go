@@ -71,6 +71,9 @@ type Server struct {
 	stopText string // the notice, once stopping is set
 	stopAt   time.Time
 	views    sync.Map // public notes that others have read, by note number
+
+	backupMu   sync.Mutex
+	backupDone time.Time // the moment for which the last daily backup was tried
 }
 
 // Cfg returns the configuration in effect.
@@ -377,6 +380,8 @@ func (s *Server) housekeeping() {
 	defer t.Stop()
 	for n := 0; ; n++ {
 		s.pastes.sweep()
+		s.sendReminders()
+		s.backupIfDue(time.Now())
 		if n%2160 == 0 { // every 6 hours
 			if k, err := s.DB.TrimActivity(store.Now() - 90*86400); err == nil && k > 0 {
 				log.Printf("%d old activity records deleted", k)

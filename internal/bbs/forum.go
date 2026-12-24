@@ -227,7 +227,13 @@ func (s *Session) topicList(conf int64, search string) {
 		how := "Topic Creation Date"
 		if prefs.TopicsActive {
 			how = "Activity"
-			slices.SortStableFunc(l, func(a, b store.Topic) int { return cmp.Compare(b.LastPost, a.LastPost) })
+			slices.SortStableFunc(l, func(a, b store.Topic) int {
+				pin := 0
+				if conf != 0 {
+					pin = cmp.Compare(b.Pinned, a.Pinned)
+				}
+				return cmp.Or(pin, cmp.Compare(b.LastPost, a.LastPost))
+			})
 		}
 		sortBy(order, cols, l)
 		t.n = len(l)
@@ -255,15 +261,20 @@ func (s *Session) topicList(conf int64, search string) {
 		}
 		t.row = func(p *Panel, row, i int) {
 			x := l[i]
-			title := tn3270.Ellipsis(store.StripTags(x.Title), 41)
+			at := 3
+			if f := flags(&x); f != "" {
+				p.Text(row, 3, yellow, f)
+				at += 5
+			}
+			title := tn3270.Ellipsis(store.StripTags(x.Title), 44-at)
 			if x.LastPost > u.LastLogin && u.LastLogin > 0 {
-				p.Text(row, 3, pink, title, underline)
+				p.Text(row, at, pink, title, underline)
 			} else {
 				c := titleColors[strings.ToUpper(x.Color)]
 				if c == 0 {
 					c = white
 				}
-				p.Text(row, 3, c, title)
+				p.Text(row, at, c, title)
 			}
 			p.Text(row, 45, red, tn3270.Cut(x.Author, 8)).Text(row, 54, white, strconv.FormatInt(x.Posts, 10)).Text(row, 60, turquoise, strconv.FormatInt(x.Views, 10)).
 				Text(row, 66, pink, strconv.FormatInt(x.Likes, 10)).Text(row, 72, blue, s.day(x.Created))
@@ -310,6 +321,19 @@ func (s *Session) topicList(conf int64, search string) {
 	}
 }
 
+// flags is the word in front of the title of a pinned or locked topic.
+func flags(t *store.Topic) string {
+	switch {
+	case t.Pinned.On() && t.Locked.On():
+		return "P+L"
+	case t.Pinned.On():
+		return "PIN"
+	case t.Locked.On():
+		return "LOCK"
+	}
+	return ""
+}
+
 // savePrefs stores changed preferences and puts them into effect.
 func (s *Session) savePrefs(p store.Prefs) {
 	if err := s.srv.DB.SavePrefs(s.User().ID, p); err != nil {
@@ -354,7 +378,7 @@ func (s *Session) newTopic(conf int64) string {
 		if store.Words(text) == 0 {
 			return "The first post cannot be empty"
 		}
-		_, err := s.srv.DB.CreateTopic(s.User().ID, conf, title, text)
+		_, err := s.srv.newTopic(s.User(), conf, title, text)
 		if err == nil {
 			log.Printf("TOPIC created by %s: %s", s.name(), title)
 			s.srv.DB.UpdateKarma(s.User())
@@ -424,6 +448,7 @@ func (s *Session) topicAt(t *store.Topic, post int64) {
 	newest := s.Prefs().PostsNewest
 	top, msg := 0, ""
 	like, help := "", false
+	read := int64(0)
 	for !s.leave {
 		s.at("topic_view")
 		u := s.User()
@@ -443,6 +468,7 @@ func (s *Session) topicAt(t *store.Topic, post int64) {
 		}
 		lines := topicLines(posts)
 		size := s.Rows() - 5
+		watched := db.Watches(u.ID, t.ID)
 		if post != 0 {
 			for i, l := range lines {
 				if l.head && posts[l.post].ID == post {
@@ -506,9 +532,30 @@ func (s *Session) topicAt(t *store.Topic, post int64) {
 		if newest != end {
 			f9 = "F9=FirstPost"
 		}
-		p.Text(-2, 1, turquoise, "F2=Oldest F12=Newest F13=AboutUser F14=HalfUp F15=HalfDn F22=Copy/Follow URL")
-		p.Text(-1, 1, blue, "F1=Help F3=Topics").Text(-1, 19, white, "F4=Reply").Text(-1, 28, pink, "F5=I Like").Text(-1, 38, blue, "F7=Up  F8=Down").
+		watch := "F16=Watch  "
+		if watched {
+			watch = "F16=Unwatch"
+		}
+		p.Text(-2, 1, turquoise, "F2=Oldest F12=Newest F13=User F14/F15=HalfPage "+watch+" F17=Report F22=Link")
+		p.Text(-1, 1, blue, "F1=Help F3=Topics")
+		if t.Locked.On() {
+			p.Text(-1, 19, red, "Locked")
+		} else {
+			p.Text(-1, 19, white, "F4=Reply")
+		}
+		p.Text(-1, 28, pink, "F5=I Like").Text(-1, 38, blue, "F7=Up  F8=Down").
 			Text(-1, 53, yellow, f9).Text(-1, 66, blue, "F10=Save2Note")
+		// What has been on the screen is read.
+		seen := int64(0)
+		for _, l := range lines[top:min(top+size, len(lines))] {
+			seen = max(seen, posts[l.post].ID)
+		}
+		if seen > read {
+			if err := db.MarkTopicRead(u.ID, t.ID, seen); err != nil {
+				log.Printf("ERROR marking topic %d as read: %v", t.ID, err)
+			}
+			read = seen
+		}
 		p.Cursor(p.Rows-2, 1)
 		base := p.Clone()
 		if like != "" {
@@ -537,13 +584,17 @@ func (s *Session) topicAt(t *store.Topic, post int64) {
 			return
 		case tn3270.F4:
 			text := ""
+			if t.Locked.On() && !u.IsMod() {
+				msg = "This topic is locked "
+				continue
+			}
 			if s.edit("Reply to: "+store.StripTags(t.Title), text, func(v string) string {
 				if store.Words(v) < 8 {
 					return "Please elaborate more..."
 				}
 				id, err := s.srv.reply(u, t, v)
 				post = id
-				return failed(err)
+				return refused(err)
 			}) {
 				s.srv.DB.UpdateKarma(u)
 			}
@@ -611,6 +662,20 @@ func (s *Session) topicAt(t *store.Topic, post int64) {
 			if under < 0 || !s.aboutUser(posts[under].Author) {
 				msg = "Put the cursor on a user who has a PUBLIC note "
 			}
+		case tn3270.F16:
+			if err := db.Watch(u.ID, t.ID, !watched); err != nil {
+				msg = failed(err)
+			} else if watched {
+				msg = "You no longer watch this topic "
+			} else {
+				msg = "You will get mail about new replies. WATCH lists your topics. "
+			}
+		case tn3270.F17:
+			if under < 0 {
+				msg = "Put the cursor on the post you want to report "
+			} else {
+				msg = s.reportPost(base, &posts[under]) + " "
+			}
 		case tn3270.F20:
 			msg = s.print(document{Title: store.StripTags(t.Title), Kind: "Topic", Lines: s.topicText(t)}) + " "
 		case tn3270.F22, tn3270.KeyEnter:
@@ -645,9 +710,10 @@ func (s *Session) topicText(t *store.Topic) []string {
 func topicHelp(p *Panel) {
 	l := []string{"Topic View - Function Keys", ""}
 	for _, k := range []string{"F2  = Show oldest first (this topic only)", "F3  = Return to topics list", "F4  = Reply to topic", "F5  = I like this topic",
-		"F6  = Edit your own post (within 3 hours)", "F7  = Scroll up (previous page)", "F8  = Scroll down (next page)", "F10 = Save topic to Notes",
-		"F12 = Show newest first (this topic only)", "F13 = View PUBLIC note (cursor on user)", "F14 = Half-scroll up", "F15 = Half-scroll down",
-		"F20 = Send topic as PDF email", "F22 = Copy/follow bbs:// link at cursor", "", "F23 = Virtual Sessions list", "F24 = Next Virtual Session"} {
+		"F6  = Edit your own post (within 3 hours)", "F7  = Scroll up     F14 = Half-scroll up", "F8  = Scroll down   F15 = Half-scroll down",
+		"F10 = Save topic to Notes", "F12 = Show newest first (this topic only)", "F13 = View PUBLIC note (cursor on user)",
+		"F16 = Watch topic: mail about new replies", "F17 = Report post at cursor to moderators", "F20 = Send topic as PDF email",
+		"F22 = Copy/follow bbs:// link at cursor", "", "F23 = Virtual Sessions list", "F24 = Next Virtual Session"} {
 		if k != "" {
 			k = "  " + k
 		}
@@ -660,43 +726,6 @@ func topicHelp(p *Panel) {
 		}
 	}
 	popup(p, 1, 16, 49, turquoise, l...)
-}
-
-// reply adds a post and tells the others in the topic about it.
-func (s *Server) reply(u *store.User, t *store.Topic, text string) (int64, error) {
-	id, err := s.DB.Reply(u.ID, t.ID, text)
-	if err != nil {
-		return 0, err
-	}
-	log.Printf("POST by %s in topic %d", u.Name, t.ID)
-	from, err := s.DB.UserByName("noreply")
-	if err != nil {
-		return id, nil
-	}
-	ids, err := s.DB.Participants(t.ID, u.ID)
-	if err != nil {
-		log.Printf("ERROR notifying about topic %d: %v", t.ID, err)
-	}
-	for _, o := range ids {
-		to, err := s.DB.UserByID(o)
-		if err != nil {
-			continue
-		}
-		where := "in topic"
-		if to.ID == t.UserID {
-			where = "in your topic"
-		}
-		quote := plain(text, 76)
-		if len(quote) > 10 {
-			quote = append(quote[:10], "...")
-		}
-		body := fmt.Sprintf("New reply %s \"%s\":\n<<white>>%s wrote:\n<<green>>%s\n<<white>><<reverse>>***  PRESS F12 TO OPT OUT OF NOTIFICATIONS FOR THIS TOPIC ***<</reverse>>",
-			where, t.Title, u.Name, strings.Join(quote, "\n"))
-		if err := s.DB.SendMail(from, []*store.User{to}, "", body); err != nil {
-			log.Printf("ERROR notifying %s: %v", to.Name, err)
-		}
-	}
-	return id, nil
 }
 
 // aboutUser shows the PUBLIC note of a user, or that there is none. It returns
