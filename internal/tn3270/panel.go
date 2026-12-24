@@ -6,6 +6,7 @@
 package tn3270
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/racingmars/go3270"
@@ -87,6 +88,13 @@ type Input struct {
 	Value  string
 	Attr   Attr
 	Hidden bool
+	Mark   *Mark
+}
+
+// Mark highlights the columns From up to but not including To of a field.
+type Mark struct {
+	From, To int
+	HL       Highlight
 }
 
 // Panel is a screen image: a grid of protected cells with input fields on top.
@@ -307,4 +315,26 @@ func Ellipsis(s string, n int) string {
 		return Cut(s, n)
 	}
 	return strings.TrimRight(Cut(s, n-3), " ") + "..."
+}
+
+// KeyName is the name of an attention key, such as F12 or ENTER.
+func KeyName(k AID) string {
+	for i, x := range []AID{F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24} {
+		if x == k {
+			return "F" + strconv.Itoa(i+1)
+		}
+	}
+	switch k {
+	case KeyEnter:
+		return "ENTER"
+	case KeyClear:
+		return "CLEAR"
+	case PA1:
+		return "PA1"
+	case PA2:
+		return "PA2"
+	case PA3:
+		return "PA3"
+	}
+	return "NONE"
 }

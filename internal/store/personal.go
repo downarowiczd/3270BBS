@@ -282,17 +282,18 @@ type OneLiner struct {
 	UserID  int64
 	Author  string
 	Content string
+	Color   string // a letter, "" for green
 	Created Time
 }
 
-// OneLiners lists the wall, newest first.
+// OneLiners lists the wall, oldest first.
 func (d *DB) OneLiners() ([]OneLiner, error) {
-	return list[OneLiner](d, "SELECT o.oneliner_id, o.user_id, "+author+", o.message, o.created_at FROM oneliners o JOIN users u ON u.user_id = o.user_id ORDER BY o.oneliner_id DESC LIMIT 1000")
+	return list[OneLiner](d, "SELECT o.oneliner_id, o.user_id, "+author+", o.message, COALESCE(o.ext1, ''), o.created_at FROM oneliners o JOIN users u ON u.user_id = o.user_id ORDER BY o.oneliner_id")
 }
 
 // AddOneLiner writes on the wall.
-func (d *DB) AddOneLiner(user int64, text string) error {
-	_, err := d.insert("INSERT INTO oneliners (user_id, message, created_at) VALUES (?, ?, ?)", user, text, Now())
+func (d *DB) AddOneLiner(user int64, text, color string) error {
+	_, err := d.insert("INSERT INTO oneliners (user_id, message, ext1, created_at) VALUES (?, ?, ?, ?)", user, text, color, Now())
 	return err
 }
 

@@ -134,11 +134,22 @@ func (e encoder) inputText(b *bytes.Buffer, in *Input) {
 		if n == in.Len {
 			break
 		}
+		if m := in.Mark; m != nil && m.From < m.To {
+			if n == m.From {
+				e.setAttr(b, Attr{in.Attr.Color, m.HL})
+			}
+			if n == m.To {
+				b.Write([]byte{orderSA, 0, 0})
+			}
+		}
 		if r != 0 && r < ' ' {
 			r = ' '
 		}
 		e.rune(b, r)
 		n++
+	}
+	if m := in.Mark; m != nil && m.From < n && m.To >= n {
+		b.Write([]byte{orderSA, 0, 0})
 	}
 	for ; n < in.Len; n++ {
 		b.WriteByte(0)
@@ -223,7 +234,8 @@ func sameLayout(a, b *Panel) bool {
 	}
 	for i, x := range a.Inputs {
 		y := b.Inputs[i]
-		if x.Row != y.Row || x.Col != y.Col || x.Len != y.Len || x.Attr != y.Attr || x.Hidden != y.Hidden {
+		if x.Row != y.Row || x.Col != y.Col || x.Len != y.Len || x.Attr != y.Attr || x.Hidden != y.Hidden ||
+			(x.Mark == nil) != (y.Mark == nil) || x.Mark != nil && *x.Mark != *y.Mark {
 			return false
 		}
 	}
