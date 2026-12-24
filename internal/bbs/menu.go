@@ -332,9 +332,6 @@ func (s *Session) menuPanel(extended bool, invite *store.Conversation) *Panel {
 		}
 	}
 	s.calendar(p, calendar)
-	if tick := s.srv.ticker(s.Station); tick != "" {
-		p.Text(-4, 1, turquoise, tn3270.Cut(tick, 78))
-	}
 	message(p, m.msg)
 	good(p, "")
 	if m.note != "" {
