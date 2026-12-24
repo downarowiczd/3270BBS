@@ -1,0 +1,17 @@
+# built programs
+/3270BBS
+/tsu
+# files the running BBS keeps in its working directory
+/3270bbs.cnf
+/*.db
+/*.db-shm
+/*.db-wal
+/ssh_host_key.pem
+/temp/
+/pastefiles/
+/infocom_saves/
+/3270bbs.banned.ip
+/3270bbs.*.stats
+/3270bbs.*.scores
+/3270bbs.*.score
+/3270bbs.printjob_stats
