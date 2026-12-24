@@ -1,7 +1,6 @@
 package bbs
 
 import (
-	"math"
 	"math/rand/v2"
 	"slices"
 )
@@ -184,7 +183,10 @@ func (d *draughts) value() int {
 	return v
 }
 
-const lostGame = 100000
+const (
+	lostGame = 100000
+	infinite = 1 << 30 // beyond every value, and safe to negate in 32 bits
+)
 
 // search returns the value of a position for the side to move.
 func (d *draughts) search(side, depth, alpha, beta int) int {
@@ -208,10 +210,10 @@ func (d *draughts) search(side, depth, alpha, beta int) int {
 // best chooses a move for a side, at random among equally good ones.
 func (d *draughts) best(side, depth int) []step {
 	var pick []step
-	top, same := math.MinInt32, 0
+	top, same := -infinite, 0
 	for _, m := range d.moves(side) {
 		n := d.after(m)
-		v := -n.search(-side, depth-1, -math.MaxInt32, -top+1)
+		v := -n.search(-side, depth-1, -infinite, -top+1)
 		switch {
 		case v > top:
 			pick, top, same = m, v, 1

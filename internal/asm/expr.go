@@ -116,17 +116,19 @@ func (p *scanner) product() (value, error) {
 		if v.sect != nil || w.sect != nil {
 			return v, bad("an address cannot be multiplied")
 		}
+		n := int64(v.n)
 		switch {
 		case !divide:
-			v.n *= w.n
+			n *= int64(w.n)
 		case w.n == 0:
-			v.n = 0
+			n = 0
 		default:
-			v.n /= w.n
+			n /= int64(w.n)
 		}
-		if v.n > 1<<40 || v.n < -1<<40 {
+		if n > 1<<40 || n < -1<<40 {
 			return v, bad("number too large")
 		}
+		v.n = int(n)
 	}
 	return v, err
 }
