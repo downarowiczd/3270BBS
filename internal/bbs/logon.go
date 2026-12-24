@@ -23,7 +23,13 @@ const badLogon = "Invalid username or password. Please try again."
 func (s *Session) logonLoop() {
 	for {
 		s.at("logon")
-		u := s.logon()
+		var u *store.User
+		if !s.srv.ending() {
+			u = s.logon()
+		}
+		for s.srv.stopping.Load() {
+			s.Show(s.notice(s.srv.stopText)) // until the line drops
+		}
 		s.begin(u)
 		s.broadcastScreen()
 		if u.City == "" || u.Country == "" || u.Email == "" {
@@ -272,6 +278,7 @@ func units(v string) (string, error) {
 func (s *Session) register() *store.User {
 	s.at("register")
 	if s.srv.stopping.Load() {
+		s.refuse()
 		return nil
 	}
 	db := s.srv.DB
@@ -352,7 +359,11 @@ func (s *Session) register() *store.User {
 			return nil
 		}
 		zone, ok := s.timeZone("UTC", true)
-		if !ok || s.srv.stopping.Load() {
+		if s.srv.stopping.Load() {
+			s.refuse()
+			return nil
+		}
+		if !ok {
 			return nil
 		}
 		n.TimeZone = zone

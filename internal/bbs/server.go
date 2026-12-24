@@ -59,7 +59,8 @@ type Server struct {
 
 	exit     chan int
 	stopping atomic.Bool
-	stopText string   // the notice, once stopping is set
+	stopText string // the notice, once stopping is set
+	stopAt   time.Time
 	views    sync.Map // public notes that others have read, by note number
 }
 
@@ -265,33 +266,75 @@ func (s *Server) Run() (int, error) {
 	return code, nil
 }
 
-// Shutdown warns the users and ends the BBS after the delay.
-func (s *Server) Shutdown(code int, delay time.Duration, text string) {
+// Shutdown warns the users and ends the BBS after the delay. The administrator
+// who asked for it, by, is not warned. It returns false if the end of the BBS is
+// already pending.
+func (s *Server) Shutdown(code int, delay time.Duration, text string, by *store.User) bool {
 	s.mu.Lock()
 	if s.stopping.Load() {
 		s.mu.Unlock()
-		return
+		return false
 	}
-	s.stopText = text
+	s.stopText, s.stopAt = text, time.Now().Add(delay)
 	s.stopping.Store(true)
 	s.mu.Unlock()
 	log.Print(text)
-	go func() {
-		s.Broadcast(text)
-		time.Sleep(delay)
-		s.exit <- code
-	}()
-}
-
-// Broadcast shows a line of text on every terminal.
-func (s *Server) Broadcast(text string) {
 	for _, st := range s.Stations() {
-		if st.User() != nil {
-			st.Notify(text)
+		if u := st.User(); u != nil && u.ID != by.ID {
+			st.warn(text)
 		}
 	}
 	for _, h := range s.Shells() {
 		h.raw("\n" + color("1;31", "*** "+text+" ***") + "\n")
+	}
+	time.AfterFunc(delay, func() { s.Stop(code) })
+	return true
+}
+
+// Stop ends the BBS at once.
+func (s *Server) Stop(code int) {
+	select {
+	case s.exit <- code:
+	default:
+	}
+}
+
+// ending is true in the last seconds, when nobody gets a logon screen.
+func (s *Server) ending() bool { return s.stopping.Load() && time.Until(s.stopAt) < 5*time.Second }
+
+// notice is the screen that tells of the end of the BBS.
+func (st *Station) notice(text string) *tn3270.Panel {
+	p := st.panel()
+	for i, l := range fold([]string{text}, 70) {
+		p.Center(p.Rows/2-1+i, blue, l)
+	}
+	p.Text(-1, 1, blue, "F3=Return")
+	p.Alarm = true
+	return p
+}
+
+// warn puts the notice over whatever the user is doing, until F3.
+func (st *Station) warn(text string) {
+	if st.away.Load() {
+		// The terminal belongs to another host, which can only be interrupted.
+		p := st.notice(text)
+		p.Text(-1, 1, blue, tn3270.Fit("", 20))
+		st.term.Interject(p)
+		return
+	}
+	st.do(func() {
+		st.asleep.Store(false)
+		st.overlay = &overlay{
+			draw: func() *tn3270.Panel { return st.notice(text) },
+			key:  func(r Response) bool { return r.Key == tn3270.F3 },
+		}
+		st.repaint()
+	})
+}
+
+// refuse shows the notice in place of what the user has asked for.
+func (s *Session) refuse() {
+	for s.Show(s.notice(s.srv.stopText)).Key != tn3270.F3 {
 	}
 }
 

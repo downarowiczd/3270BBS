@@ -49,6 +49,7 @@ type Station struct {
 	inputs    atomic.Int64
 	busy      atomic.Int64 // microseconds spent on answers, for the monitors
 	asleep    atomic.Bool
+	away      atomic.Bool // the terminal is connected with another host
 
 	req     chan request
 	kick    chan func() // work for run, such as a switch to another slot
@@ -323,7 +324,9 @@ func (st *Station) accept(r request) {
 		if st.current() != s {
 			st.switchTo(s.N - 1)
 		}
+		st.away.Store(true)
 		err := r.run(st.term)
+		st.away.Store(false)
 		st.term.Forget()
 		s.answer(reply{err: err})
 		return

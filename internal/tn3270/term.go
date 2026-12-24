@@ -264,6 +264,10 @@ func (t *Term) DecodeBuffer(p *Panel, rec []byte) (Response, bool) {
 	return r, t.enc.decodeBuffer(p, rec, &r)
 }
 
+// Interject writes a panel between two records of the host that Proxy has
+// connected. It may be called while another goroutine uses the terminal.
+func (t *Term) Interject(p *Panel) error { return t.Send(t.enc.full(p)) }
+
 // Host is a TN3270 host, seen from the terminal's end of the line.
 type Host struct {
 	conn net.Conn

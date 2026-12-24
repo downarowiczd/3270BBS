@@ -98,6 +98,10 @@ func (s *Session) tso() {
 			s.farewell(l)
 			return
 		case "LOGON":
+			if s.srv.stopping.Load() {
+				s.refuse()
+				break
+			}
 			s.relogon = &arg
 			s.logoff = true
 			return

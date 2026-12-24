@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
+
+	"golang.org/x/term"
 
 	"github.com/downarowiczd/3270BBS/internal/bbs"
 	"github.com/downarowiczd/3270BBS/internal/config"
@@ -103,13 +104,18 @@ func run(args []string) int {
 
 	server := bbs.New(c, db, syslog)
 	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
-		<-stop
-		server.Shutdown(0, time.Second, "The system is being shut down for maintenance.")
+		log.Printf("%v - shutting down", <-stop)
+		server.Stop(0)
 		<-stop
 		os.Exit(1)
 	}()
+	if interactive() && term.IsTerminal(int(os.Stdout.Fd())) {
+		if v, err := openView(c.BBSName, syslog, server); err == nil {
+			defer v.close()
+		}
+	}
 	code, err := server.Run()
 	if err != nil {
 		log.Printf("The BBS cannot start: %v", err)

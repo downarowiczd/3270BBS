@@ -20,7 +20,7 @@ type Syslog struct {
 	echo  io.Writer
 }
 
-const logLines = 5000
+const logLines = 10000
 
 // OpenSyslog starts a new log file.
 func OpenSyslog(echo io.Writer) (*Syslog, error) {
@@ -58,6 +58,13 @@ func (l *Syslog) Write(b []byte) (int, error) {
 		}
 	}
 	return len(b), nil
+}
+
+// Echo sets where the lines go besides the file, or nil for nowhere.
+func (l *Syslog) Echo(w io.Writer) {
+	l.mu.Lock()
+	l.echo = w
+	l.mu.Unlock()
 }
 
 // Lines returns the lines now in storage.

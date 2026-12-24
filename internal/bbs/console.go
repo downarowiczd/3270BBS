@@ -142,10 +142,14 @@ func (s *Session) console() {
 				say("IEE163I %s SERVER %s", arg, state)
 			}
 		case admin && c == "$PJES2,TERM":
+			if s.srv.stopping.Load() {
+				say("IEE163I %s", pending)
+				break
+			}
 			say("$HASP607 JES2 NOT DORMANT -- MEMBER DRAINING, RC=04")
 			say("$HASP099 ALL AVAILABLE FUNCTIONS COMPLETE")
 			say("$HASP085 JES2 TERMINATION COMPLETE IN 30 SECONDS")
-			s.srv.Shutdown(0, 30*time.Second, "The system is being shut down for maintenance in 30 seconds.")
+			s.srv.Shutdown(0, 30*time.Second, "The system is being shut down for maintenance in 30 seconds.", s.User())
 		default:
 			x := s.consoleDisplay(c, say)
 			if x == nil {

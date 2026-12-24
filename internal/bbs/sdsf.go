@@ -15,6 +15,8 @@ import (
 	"github.com/downarowiczd/3270BBS/internal/tn3270"
 )
 
+const pending = "REIPL/shutdown already pending"
+
 // ago writes an elapsed time like 44 sec, 5m:44s or 2h:05m.
 func ago(d time.Duration) string {
 	n := int(d.Seconds())
@@ -345,10 +347,14 @@ func (s *Session) operator(c string) (msg string, leave bool) {
 	case up == "SMTPMON":
 		s.smtpMonitor()
 	case up == "$PJES2,TERM":
-		s.srv.Shutdown(0, 30*time.Second, "The system is being shut down for maintenance in 30 seconds.")
+		if !s.srv.Shutdown(0, 30*time.Second, "The system is being shut down for maintenance in 30 seconds.", s.User()) {
+			return pending, false
+		}
 		return "System shutdown initiated. Terminating in 30 seconds...", false
 	case up == "$PJES2,REIPL":
-		s.srv.Shutdown(ExitREIPL, 30*time.Second, "The system is being re-IPLd for maintenance and software updates in 30 seconds.")
+		if !s.srv.Shutdown(ExitREIPL, 30*time.Second, "The system is being re-IPLd for maintenance and software updates in 30 seconds.", s.User()) {
+			return pending, false
+		}
 		return "System REIPL initiated. Restarting in 30 seconds...", false
 	}
 	return "", false
