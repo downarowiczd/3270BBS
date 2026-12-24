@@ -80,6 +80,7 @@ func (s *Session) gameOptions() []option {
 		{"5", "Flappy Bird", "Endless side-scroller", s.flappy},
 		{"6", "Wordle", "Word guessing game", s.wordle},
 		{"7", "Checkers", "Classic board game", s.checkers},
+		{"8", "Chess", "Play, problems and solver", s.chess},
 	}
 }
 
@@ -97,6 +98,7 @@ func (s *Session) commands() []command {
 		{"CLOCK", "Wall clock", false, no(s.clockScreen)},
 		{"INFOCOM", "Infocom text adventures", false, no(s.infocom)},
 		{"CHECKERS", "Checkers game", false, no(s.checkers)},
+		{"CHESS", "Chess game", false, no(s.chess)},
 		{"CONSOLE", "MVS operator console", false, no(s.console)},
 		{"DBMON", "DB transaction monitor", false, no(s.dbmon)},
 		{"DSLIST", "Data set list utility", false, no(s.dslist)},

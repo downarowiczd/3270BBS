@@ -1,0 +1,24 @@
+Morphy's Problem	Paul Morphy (composition)	2	6	proven	kbK5/pp6/1P6/8/8/8/8/R7 w - - 0 1	a1a6 b7a6 b6b7
+Sacrificial Attack	lichess.org puzzle w54hZ, CC0	9	6	proven	q2r4/8/2n2k2/2Q1pn2/p2P1p1r/P1P2Pp1/2B3P1/1R1RB1K1 b - - 0 40	h4h1 g1h1 d8h8 h1g1 h8h1 g1h1 a8h8 h1g1 h8h2 g1f1 f5e3 f1e2 h2g2 e1f2 g2f2 e2d3 f2c2
+Double Check Storm	lichess.org puzzle fySgp, CC0	9	6	proven	r2bk1r1/5p1R/3P2p1/1p1N4/1Pp5/2P2q2/pP1Q1P2/2KR4 w q - 0 27	d6d7 e8d7 d5b6 d7c7 d2d7 c7b8 d7c8 b8a7 h7f7 f3f7 c8a8 a7b6 a8b8 b6a6 d1d6 d8b6 b8b6
+Endgame Sacrifice	lichess.org puzzle Q1Imc, CC0	8	6	proven	2k1r3/ppp2ppp/2p5/8/1Q4P1/3P2KP/P1P1q3/1R5R b - - 0 26	e8e3 g3h4 e2f2 h4h5 e3e5 g4g5 e5g5 h5g5 f7f6 g5g4 h7h5 g4h5 f2f5 h5h4 f5g5
+Triangle Mate	lichess.org puzzle G9dbb, CC0	9	6	proven	r4rk1/1p4p1/p2p4/3np3/8/2q5/P4P1Q/1Kn3RR w - - 0 30	g1g7 g8g7 h2h7 g7f6 h1h6 f6g5 h7g6 g5f4 h6h4 f4f3 g6e4 f3f2 h4h2 f2g3 h2g2 g3h3 e4g4
+Discovered Attack	lichess.org puzzle 5zHPR, CC0	7	6	proven	4r1k1/3P2p1/5p1p/p7/3Q2K1/1P1R2Pr/PB1R1P2/7q b - - 2 44	f6f5 g4f5 h3h5 f5f4 h5f5 f4f5 h1h5 f5f4 g7g5 f4f5 g5g4 f5f6 h5g5
+Back-Rank Breakthrough	lichess.org puzzle wVpo1, CC0	9	6	proven	6rk/pn6/4R2p/2pPp3/1PPq4/P6P/3N3K/1Q4r1 w - - 8 40	e6h6 h8g7 b1h7 g7f8 h6f6 f8e8 f6e6 e8d8 h7e7 d8c8 e6c6 c8b8 e7c7 b8a8 c7c8 g8c8 c6c8
+Queen Against King	albillo.hpcalc.org	13	7	proven	7K/6Q1/8/8/8/3k4/8/8 w - - 0 1	g7e5 d3c4 e5d6 c4b3 d6d2 b3c4 h8g7 c4b3 d2d3 b3b4 g7f7 b4a4 d3c3 a4b5 c3d4 b5c6 d4c4 c6d6 f7f6 d6d7 c4c5 d7d8 f6e6 d8e8 c5c8
+Endgame Attraction	lichess.org puzzle u45GV, CC0	7	7	proven	8/pp1NR1p1/1b4kp/8/4R2P/1P3K2/r7/7r w - - 4 43	d7f8 g6h5 e4e5 g7g5 e5g5 h5h4 g5h5 h4h5 e7e5 h5h4 f8g6 h4h3 e5h5
+Clearance and Fork	lichess.org puzzle 8QYsV, CC0	8	7	proven	1nN4R/5kr1/2p1pp2/p5p1/8/p2Q4/1P4q1/1K6 w - - 6 36	c8d6 f7e7 d6f5 e6f5 d3d8 e7e6 h8e8 e6f7 e8e7 f7g6 d8e8 g7f7 e8f7 g6h6 f7h7
+Discovered Check	lichess.org puzzle axHqF, CC0	8	7	proven	r4r2/p3p1k1/2p1p1p1/3nP2p/1p1PB2P/2p5/qP1QP3/2K3RR w - - 0 21	d2h6 g7h6 g1g6 h6h7 g6f6 h7h8 f6h6 h8g8 h1g1 g8f7 e4g6 f7g7 h6h7 g7g8 g6d3
+Pawn Race to Mate	lichess.org puzzle xLfOP, CC0	10	7	proven	8/pp6/2p5/5p1p/P1P4k/1P5P/5PK1/8 w - h6 0 40	f2f4 b7b6 b3b4 a7a6 b4b5 c6b5 a4a5 b6a5 c4c5 a5a4 c5c6 a4a3 c6c7 a3a2 c7c8q a2a1q c8d8 a1f6 d8f6
+TalkChess Mate	TalkChess	9	7	proven	k1r4r/2p3pp/BpN1pp2/3p4/Q2P1B2/P3P3/R6P/4K1qn w - - 0 1	e1e2 g1g2 e2d3 g2f1 d3c2 f1f2 c2b3 f2e1 a6b5 e1a5 c6a5 b6a5 b5c6 a8b8 a4a5 g7g6 a5a8
+Kingside Pawn Storm	lichess.org puzzle MO8nF, CC0	8	7	proven	2kr3r/1pp2pp1/p4q2/P1NpN3/3Pn2p/2P4P/1P3P1P/R2QR1K1 b - - 0 19	f6f2 g1h1 e4g3 h2g3 h4g3 d1g4 f7f5 e1e2 h8h3 g4h3 g3g2 h3g2 d8h8 g2h3 h8h3
+Promotion Mate	lichess.org puzzle LNGJ4, CC0	8	7	proven	7r/3k4/1P1Bp3/K2pP3/2r5/7p/6p1/5R2 w - - 0 41	f1f7 d7e8 f7e7 e8d8 b6b7 g2g1q b7b8q c4c8 e7d7 d8d7 b8b7 c8c7 b7c7 d7e8 c7e7
+Long Endgame Mate	lichess.org puzzle F5ZBn, CC0	8	7	proven	4r3/p2P2kp/2P2pp1/3B4/2pQ4/3b2P1/P2q1P1P/R5K1 b - - 0 29	e8e1 a1e1 d2e1 g1g2 d3f1 g2f3 e1e2 f3f4 g6g5 f4f5 f1h3 g3g4 h3g4 d4g4 e2e5
+Sysop's Mate in 10	submitted by the sysop	10	7	claimed	2b2k1r/bp1p2p1/r1pP1pB1/7P/4NP2/3R3R/1p2P3/1K6 w - - 0 28	
+Full Army Against Queen	TalkChess	11	7	claimed	3qk3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1	
+MateTrack Mate in 18	MateTrack benchmark (GitHub)	18	7	claimed	6kB/6P1/1K4P1/3r4/8/1R6/B1PP4/7R w - - 0 1	
+Sysop's Mate in 12	submitted by the sysop	12	7	claimed	n1QBq1k1/5p1p/5KP1/p7/8/8/8/8 w - - 0 1	
+Sysop's Queen Mate	submitted by the sysop	10	7	claimed	8/6Qp/p5pP/P2n4/8/5p2/p2K1P2/1k2Bb2 w - - 0 1	
+Sysop's Caged King	submitted by the sysop	8	7	claimed	1K6/8/8/8/Qp6/6p1/1pppppp1/1krqbbrn w - - 0 1	
+MateTrack Knight Mate	MateTrack benchmark (GitHub)	18	7	claimed	q7/p2N3P/p1n2p2/5p2/3P2p1/b2B4/PP3K1p/3N3k w - - 0 1	
+MateTrack Fortress	MateTrack benchmark (GitHub)	18	7	claimed	n7/b1p4p/1pP4p/1Pp5/1p5P/1P2N1Kp/1P3Rbr/4B1kq w - - 0 1	

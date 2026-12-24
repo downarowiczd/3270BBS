@@ -104,6 +104,7 @@ type Session struct {
 	welcome  bool     // show the window for new users
 	recall   []string // commands typed on the menus, for F12
 	menu     menuState
+	board    *chessSettings
 	leave    bool    // go back to the main menu
 	logoff   bool    // go back to the logon screen
 	relogon  *string // after TSO LOGON, with the name if one was typed

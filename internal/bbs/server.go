@@ -54,6 +54,7 @@ type Server struct {
 	perf     perf
 	pastes   *pasteDesk
 	web      *webState
+	chess    *chessRoom
 
 	pastesNew bool // the directory of the shared files was made just now
 
@@ -201,7 +202,7 @@ func (v *Service) used() { v.Last.Store(time.Now().Unix()) }
 // New prepares a BBS on an open database.
 func New(c *config.Config, db *store.DB, l *Syslog) *Server {
 	s := &Server{DB: db, Started: time.Now(), stations: map[*Station]bool{}, shells: map[*shell]bool{}, motd: c.MOTD, Log: l,
-		Wall: loadFirewall("3270bbs.banned.ip"), Chat: newChatRoom(), logins: &loginLog{}, screens: newScreenTimes(), exit: make(chan int, 1)}
+		Wall: loadFirewall("3270bbs.banned.ip"), chess: newChessRoom(), Chat: newChatRoom(), logins: &loginLog{}, screens: newScreenTimes(), exit: make(chan int, 1)}
 	s.cfg.Store(c)
 	s.pastes, s.web = newPasteDesk(s), newWebState()
 	none := func([]int) (func(), error) { return func() {}, nil }
