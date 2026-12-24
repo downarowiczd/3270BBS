@@ -73,6 +73,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "The system log cannot be written:", err)
 		return 1
 	}
+	log.SetFlags(0) // the system log writes the time itself
 	log.SetOutput(syslog)
 	log.Printf("3270BBS Version %s", bbs.FullVersion)
 	if err := setup(path); err != nil {

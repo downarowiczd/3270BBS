@@ -30,7 +30,25 @@ func (s *Session) logonLoop() {
 			s.profile("Please complete your profile information for password recovery")
 		}
 		s.mainMenu()
+		s.release(u)
 	}
+}
+
+// release ends the logon but keeps the line, for TSO LOGON.
+func (s *Session) release(u *store.User) {
+	s.mu.Lock()
+	for i, o := range s.slots {
+		if o != nil && o != s {
+			close(o.cancelled)
+			s.slots[i] = nil
+		}
+	}
+	s.mu.Unlock()
+	s.srv.Chat.leaveAll(s.Station)
+	s.loggedOff(u)
+	s.user.Store(nil)
+	s.setClip("")
+	s.Started = time.Now()
 }
 
 // begin connects a user with the station.
@@ -46,11 +64,26 @@ func (s *Session) begin(u *store.User) {
 	s.srv.mu.Lock()
 	s.srv.peak = max(s.srv.peak, len(s.srv.stations))
 	s.srv.mu.Unlock()
-	log.Printf("LOGON %s from %s (%s, %s)", u.Name, s.IP, s.Via, s.term.Model())
+	name := strings.ToUpper(u.Name)
+	log.Printf("TSU  %5d  $HASP100 %-8s ON TSOINRDR", s.Port, name)
+	log.Printf("TSU  %5d  $HASP373 %-8s STARTED", s.Port, name)
+	log.Printf("TSU  %5d  IEF125I %-8s - LOGGED ON - TIME=%s", s.Port, name, time.Now().Format("15.04.05"))
+}
+
+// loggedOff writes the records of the end of a logon.
+func (st *Station) loggedOff(u *store.User) {
+	st.srv.logins.out(st)
+	st.srv.DB.LogActivity(u.ID, "logout", st.IP, st.Active()+1)
+	name := strings.ToUpper(u.Name)
+	log.Printf("TSU  %5d  $HASP395 %-8s ENDED", st.Port, name)
+	log.Printf("TSU  %5d  $HASP250 %-8s IS PURGED", st.Port, name)
 }
 
 func (s *Session) logon() *store.User {
 	name, msg := "", ""
+	if s.relogon != nil {
+		name, s.relogon = *s.relogon, nil
+	}
 	host, _ := os.Hostname()
 	host, _, _ = strings.Cut(strings.ToUpper(host), ".")
 	for {
@@ -100,6 +133,10 @@ func (s *Session) logon() *store.User {
 				continue
 			case r.Values["password"] == "":
 				msg = "Password is required"
+				continue
+			}
+			if s.svc != nil && !s.svc.Admits() {
+				msg = "New logons are not accepted at the moment. Please try again later."
 				continue
 			}
 			id, err := s.srv.Login(name, strings.TrimRight(r.Values["password"], " "), s.IP, "TN3270")

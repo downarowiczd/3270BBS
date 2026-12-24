@@ -31,6 +31,7 @@ type Stats struct{ Reads, Writes, Micros atomic.Int64 }
 type DB struct {
 	sql   *sql.DB
 	pg    bool
+	path  string // of an SQLite database
 	Stats Stats
 }
 
@@ -45,7 +46,7 @@ func (d *DB) Engine() string {
 // Open connects to the configured database, which must exist, and brings its
 // tables up to date.
 func Open(c *config.Config) (*DB, error) {
-	d := &DB{pg: c.DBType == "pg"}
+	d := &DB{pg: c.DBType == "pg", path: c.SQLiteDB}
 	var err error
 	if d.pg {
 		u := url.URL{Scheme: "postgres", User: url.UserPassword(c.DBUser, c.DBPassword),

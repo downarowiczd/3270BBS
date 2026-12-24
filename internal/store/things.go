@@ -164,7 +164,7 @@ func (d *DB) CountSince(table, column string, since Time) int {
 func (d *DB) TableCounts() map[string]int {
 	out := map[string]int{}
 	for _, t := range []string{"users", "conferences", "topics", "posts", "messages", "notes", "chat", "oneliners",
-		"market", "polls", "activity", "pastedfiles"} {
+		"market", "polls", "activity", "pastedfiles", "likes"} {
 		out[t] = d.count("SELECT COUNT(*) FROM " + t)
 	}
 	return out
@@ -179,6 +179,7 @@ func (d *DB) Integrity() error {
 	if err == nil && (len(l) != 1 || l[0] != "ok") {
 		err = errors.New("integrity check: " + strings.Join(l, "; "))
 	}
+	remember(err)
 	return err
 }
 
@@ -200,4 +201,36 @@ func (d *DB) Maintain(op string) error {
 // TrimActivity deletes activity records older than the given time.
 func (d *DB) TrimActivity(before Time) (int64, error) {
 	return d.exec("DELETE FROM activity WHERE timestamp < ?", before)
+}
+
+// CountOf counts what a user has in the table chat, notes or messages.
+func (d *DB) CountOf(table string, user int64) int {
+	where := "user_id = ?"
+	if table == "messages" {
+		where = "recipient_id = ?"
+	}
+	return d.count("SELECT COUNT(*) FROM "+table+" WHERE "+where, user)
+}
+
+// LogonsSince counts the logons of a user, or of all users, after a moment.
+func (d *DB) LogonsSince(user int64, since Time) int {
+	if user == 0 {
+		return d.count("SELECT COUNT(*) FROM activity WHERE activity_type = 'login' AND timestamp >= ?", since)
+	}
+	return d.count("SELECT COUNT(*) FROM activity WHERE activity_type = 'login' AND user_id = ? AND timestamp >= ?", user, since)
+}
+
+// Views is the number of times topics have been opened.
+func (d *DB) Views() int { return d.count("SELECT COALESCE(SUM(view_count), 0) FROM topics") }
+
+// PublicNotes is the number of About Me pages.
+func (d *DB) PublicNotes() int { return d.count("SELECT COUNT(*) FROM notes WHERE subject = 'PUBLIC'") }
+
+// LastSeen tells when a user was last active, and on which screen.
+func (d *DB) LastSeen(user int64) (Time, string, error) {
+	r, err := one[struct {
+		At   Time
+		What string
+	}](d, "SELECT last_activity, activity_type FROM user_activity WHERE user_id = ?", user)
+	return r.At, r.What, err
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/racingmars/go3270"
@@ -38,6 +39,9 @@ type Term struct {
 	Type       string
 	Codepage   string
 	Graphics   bool
+
+	// Bytes and records since the connection began.
+	BytesIn, BytesOut, Sent atomic.Int64
 
 	conn net.Conn
 	enc  encoder
@@ -106,6 +110,7 @@ func (t *Term) read() {
 			t.mu.Unlock()
 			return
 		}
+		t.BytesIn.Add(int64(len(rec)))
 		t.recs <- rec
 	}
 }
@@ -190,6 +195,8 @@ func (t *Term) RemoteAddr() net.Addr { return t.conn.RemoteAddr() }
 func (t *Term) Send(rec []byte) error {
 	t.conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	defer t.conn.SetWriteDeadline(time.Time{})
+	t.BytesOut.Add(int64(len(rec)))
+	t.Sent.Add(1)
 	return writeRecord(t.conn, rec)
 }
 

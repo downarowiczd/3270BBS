@@ -48,6 +48,7 @@ type Server struct {
 	Chat     *ChatRoom
 	services []*Service
 	logins   *loginLog
+	screens  *screenTimes
 	perf     perf
 
 	exit     chan int
@@ -61,9 +62,10 @@ func (s *Server) Cfg() *config.Config { return s.cfg.Load() }
 // Service is a server that the operator can start and stop.
 type Service struct {
 	Name, Kind string
-	Port       int
-	Fixed      bool // cannot be stopped from the console
-	open       func(port int) (func(), error)
+	Ports      []int // in use now, or at the next start
+	Config     []int // from the configuration file
+	open       func(ports []int) (func(), error)
+	paused     bool // TN3270D: the ports stay open, but nobody can log on
 
 	mu    sync.Mutex
 	close func()
@@ -77,7 +79,14 @@ type Service struct {
 func (v *Service) Running() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.close != nil
+	return v.close != nil && !v.paused
+}
+
+// Admits reports whether users may log on by this service.
+func (v *Service) Admits() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return !v.paused
 }
 
 // Start opens the port of the service.
@@ -85,9 +94,13 @@ func (v *Service) Start() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.close != nil {
-		return errors.New("already started")
+		if v.paused {
+			v.paused = false
+			return nil
+		}
+		return errStarted
 	}
-	c, err := v.open(v.Port)
+	c, err := v.open(v.Ports)
 	if err != nil {
 		return err
 	}
@@ -99,12 +112,72 @@ func (v *Service) Start() error {
 func (v *Service) Stop() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.close == nil {
-		return errors.New("not started")
+	if v.close == nil || v.paused {
+		return errStopped
+	}
+	if v.Name == "TN3270D" {
+		// The administrator keeps a way in: the ports stay open for those who
+		// are logged on, and only new logons are refused.
+		v.paused = true
+		return nil
 	}
 	v.close()
 	v.close = nil
 	return nil
+}
+
+var errStarted, errStopped = errors.New("already started"), errors.New("not started")
+
+// Move changes the ports of the service until the next restart of the BBS.
+func (v *Service) Move(ports []int) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	old := v.Ports
+	if v.close == nil {
+		v.Ports = ports
+		return nil
+	}
+	for _, port := range ports {
+		if slices.Contains(old, port) {
+			continue
+		}
+		l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+		if err != nil {
+			return portError(port, err)
+		}
+		l.Close()
+	}
+	v.close()
+	c, err := v.open(ports)
+	if err != nil {
+		if c, err := v.open(old); err == nil {
+			v.close = c
+		} else {
+			v.close = nil
+		}
+		return err
+	}
+	v.close, v.Ports = c, ports
+	return nil
+}
+
+// portError puts the refusal of the operating system in the words of the
+// operator's display.
+func portError(port int, err error) error {
+	if errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("Port %d denied, needs port above 1023", port)
+	}
+	return fmt.Errorf("Port %d in use by another program", port)
+}
+
+// Stop everything at the end of the program, the paused ports as well.
+func (v *Service) shut() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.close != nil {
+		v.close()
+		v.close = nil
+	}
 }
 
 func (v *Service) used() { v.Last.Store(time.Now().Unix()) }
@@ -112,24 +185,22 @@ func (v *Service) used() { v.Last.Store(time.Now().Unix()) }
 // New prepares a BBS on an open database.
 func New(c *config.Config, db *store.DB, l *Syslog) *Server {
 	s := &Server{DB: db, Started: time.Now(), stations: map[*Station]bool{}, motd: c.MOTD, Log: l,
-		Wall: loadFirewall("3270bbs.banned.ip"), Chat: newChatRoom(), logins: &loginLog{}, exit: make(chan int, 1)}
+		Wall: loadFirewall("3270bbs.banned.ip"), Chat: newChatRoom(), logins: &loginLog{}, screens: &screenTimes{}, exit: make(chan int, 1)}
 	s.cfg.Store(c)
-	port := func(l []int) int {
-		if len(l) > 0 {
-			return l[0]
-		}
-		return 0
-	}
+	none := func([]int) (func(), error) { return func() {}, nil }
 	s.services = []*Service{
-		{Name: "FTPD", Kind: "FTP SRV", Port: c.FTPPort, open: s.openFTP},
-		{Name: "TN3270D", Kind: "NET SRV", Port: port(c.Ports), Fixed: true, open: s.openTN3270},
-		{Name: "TN3270TS", Kind: "TLS SRV", Port: port(c.TLSPorts), open: s.openTLS},
-		{Name: "HTTPD", Kind: "WEB SRV", Port: c.HTTPPort, open: s.openHTTP},
-		{Name: "PROX3270", Kind: "PRX SRV", open: func(int) (func(), error) { return func() {}, nil }},
-		{Name: "SSHD", Kind: "SSH SRV", Port: c.SSHPort, open: s.openSSH},
-		{Name: "FINGERD", Kind: "FIN SRV", Port: c.FingerPort, open: s.openFinger},
-		{Name: "SMTPD", Kind: "MXE SRV", Port: c.SMTPPort, open: s.openSMTP},
-		{Name: "WEB3270", Kind: "W3E SRV", open: func(int) (func(), error) { return func() {}, nil }},
+		{Name: "FTPD", Kind: "FTP SRV", Ports: []int{c.FTPPort}, open: s.openFTP},
+		{Name: "TN3270D", Kind: "NET SRV", Ports: c.Ports, open: s.openTN3270},
+		{Name: "TN3270TS", Kind: "TLS SRV", Ports: c.TLSPorts, open: s.openTLS},
+		{Name: "HTTPD", Kind: "WEB SRV", Ports: []int{c.HTTPPort, c.HTTPSPort}, open: s.openHTTP},
+		{Name: "PROX3270", Kind: "PRX SRV", open: none},
+		{Name: "SSHD", Kind: "SSH SRV", Ports: []int{c.SSHPort}, open: s.openSSH},
+		{Name: "FINGERD", Kind: "FIN SRV", Ports: []int{c.FingerPort}, open: s.openFinger},
+		{Name: "SMTPD", Kind: "MXE SRV", Ports: []int{c.SMTPPort}, open: s.openSMTP},
+		{Name: "WEB3270", Kind: "W3E SRV", open: none},
+	}
+	for _, v := range s.services {
+		v.Config = v.Ports
 	}
 	store.GameKarma = gameKarma
 	return s
@@ -165,10 +236,11 @@ func (s *Server) Run() (int, error) {
 		}
 	}
 	go s.housekeeping()
-	log.Printf("Ready for connections")
+	log.Printf("READY FOR CONNECTIONS - PRESS CTRL-C TO SHUT DOWN")
+	go s.perf.run(s)
 	code := <-s.exit
 	for _, v := range s.services {
-		v.Stop()
+		v.shut()
 	}
 	for _, st := range s.Stations() {
 		st.Hangup()
@@ -216,7 +288,6 @@ func (s *Server) housekeeping() {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	for n := 0; ; n++ {
-		s.perf.sample(s)
 		if n%360 == 0 {
 			if k, err := s.DB.TrimActivity(store.Now() - 90*86400); err == nil && k > 0 {
 				log.Printf("%d old activity records deleted", k)
@@ -343,16 +414,20 @@ func (s *Server) serve(v *Service, l net.Listener, perHost int, handle func(net.
 	return func() { l.Close() }
 }
 
-func (s *Server) openTN3270(int) (func(), error) {
-	v := s.Service("TN3270D")
-	ports := []int{v.Port}
-	if c := s.Cfg().Ports; len(c) > 1 && c[0] == v.Port {
-		ports = c
-	}
-	return s.openAll(v, ports, nil, "NoTLS")
+func (s *Server) openTN3270(ports []int) (func(), error) {
+	return s.openAll(s.Service("TN3270D"), ports, nil, "NoTLS")
 }
 
-func (s *Server) openTLS(int) (func(), error) {
+func (s *Server) openTLS(ports []int) (func(), error) {
+	t, err := s.certificate()
+	if err != nil {
+		return nil, err
+	}
+	return s.openAll(s.Service("TN3270TS"), ports, t, "TLS")
+}
+
+// certificate reads the TLS certificate, which may have been renewed.
+func (s *Server) certificate() (*tls.Config, error) {
 	c := s.Cfg()
 	if c.TLSCert == "" || c.TLSKey == "" {
 		return nil, errors.New("no TLS certificate configured")
@@ -361,12 +436,7 @@ func (s *Server) openTLS(int) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	v := s.Service("TN3270TS")
-	ports := []int{v.Port}
-	if len(c.TLSPorts) > 1 && c.TLSPorts[0] == v.Port {
-		ports = c.TLSPorts
-	}
-	return s.openAll(v, ports, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS10}, "TLS")
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
 }
 
 func (s *Server) openAll(v *Service, ports []int, t *tls.Config, via string) (func(), error) {
@@ -380,12 +450,12 @@ func (s *Server) openAll(v *Service, ports []int, t *tls.Config, via string) (fu
 		l, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 		if err != nil {
 			stop()
-			return nil, err
+			return nil, portError(port, err)
 		}
 		if t != nil {
 			l = tls.NewListener(l, t)
 		}
-		log.Printf("TN3270 listening on port %d (%s)", port, via)
+		log.Printf("TN3270 LISTENING ON PORT %d (%s)", port, via)
 		closers = append(closers, s.serve(v, l, 7, func(c net.Conn) { s.terminal(v, c, via, port) }))
 	}
 	return stop, nil
@@ -408,6 +478,7 @@ func (s *Server) terminal(v *Service, c net.Conn, via string, port int) {
 	}
 	v.Good.Add(1)
 	st := newStation(s, term, via, port)
+	st.svc = v
 	s.mu.Lock()
 	s.stations[st] = true
 	s.mu.Unlock()
@@ -424,9 +495,8 @@ func (s *Server) terminal(v *Service, c net.Conn, via string, port int) {
 // gone ends the records about a station whose line has dropped.
 func (st *Station) gone() {
 	if u := st.User(); u != nil {
-		st.srv.logins.out(st)
 		st.srv.Chat.leaveAll(st)
-		log.Printf("LOGOFF %s from %s after %s", u.Name, st.IP, lasting(time.Since(st.Started)))
+		st.loggedOff(u)
 	}
 }
 

@@ -46,6 +46,7 @@ func (l *Syslog) Write(b []byte) (int, error) {
 			}
 			return r
 		}, line)
+		line = strings.ToUpper(line)
 		if l.lines = append(l.lines, stamp+line); len(l.lines) > logLines {
 			l.lines = slices.Delete(l.lines, 0, logLines/10)
 		}
@@ -64,4 +65,12 @@ func (l *Syslog) Lines() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return slices.Clone(l.lines)
+}
+
+// Path is the name of the log file of this run.
+func (l *Syslog) Path() string {
+	if l.file == nil {
+		return ""
+	}
+	return l.file.Name()
 }

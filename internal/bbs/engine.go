@@ -27,6 +27,7 @@ var errHangup = errors.New("terminal disconnected")
 // wait for the answer.
 type Station struct {
 	srv     *Server
+	svc     *Service
 	term    *tn3270.Term
 	IP      string
 	Port    int
@@ -46,6 +47,7 @@ type Station struct {
 	lastInput atomic.Int64
 	lastKey   atomic.Int32
 	inputs    atomic.Int64
+	busy      atomic.Int64 // microseconds spent on answers, for the monitors
 	asleep    atomic.Bool
 
 	req     chan request
@@ -55,7 +57,8 @@ type Station struct {
 
 	// overlay belongs to run: a panel over all slots that handles its own keys.
 	overlay *overlay
-	queued  []byte // a key that arrived while the slot prepared a refresh
+	matrix  *matrix // the screen saver
+	queued  []byte  // a key that arrived while the slot prepared a refresh
 }
 
 type overlay struct {
@@ -69,6 +72,7 @@ type request struct {
 	slot  *Session
 	panel *tn3270.Panel
 	every time.Duration
+	until time.Time // when every has passed
 	wake  <-chan struct{}
 	run   func(*tn3270.Term) error // takes over the terminal instead of a panel
 	reply chan reply
@@ -88,6 +92,8 @@ type Session struct {
 	pending   *request // the panel that waits for the user; owned by run
 	ticked    bool     // the last answer was a refresh; owned by run
 	where     atomic.Pointer[string]
+	answered  time.Time // when the screen code got the last key; owned by run
+	asked     string    // the screen that got it
 	started   time.Time
 	cancelled chan struct{}
 	saver     bool // no screen saver over this panel
@@ -96,8 +102,9 @@ type Session struct {
 	welcome  bool     // show the window for new users
 	recall   []string // commands typed on the menus, for F12
 	menu     menuState
-	leave    bool // go back to the main menu
-	logoff   bool // go back to the logon screen
+	leave    bool    // go back to the main menu
+	logoff   bool    // go back to the logon screen
+	relogon  *string // after TSO LOGON, with the name if one was typed
 }
 
 func newStation(s *Server, t *tn3270.Term, via string, port int) *Station {
@@ -271,7 +278,7 @@ func (st *Station) run() {
 		var timer *time.Timer
 		if s != nil && s.pending != nil && !st.asleep.Load() && st.overlay == nil {
 			if s.pending.every > 0 {
-				timer = time.NewTimer(s.pending.every)
+				timer = time.NewTimer(time.Until(s.pending.until))
 				tick = timer.C
 			}
 			wake = s.pending.wake
@@ -304,6 +311,13 @@ func (st *Station) run() {
 // accept takes a request of a slot.
 func (st *Station) accept(r request) {
 	s := r.slot
+	if !s.answered.IsZero() {
+		d := time.Since(s.answered)
+		st.busy.Add(d.Microseconds())
+		if u := st.User(); u != nil && !s.ticked {
+			st.srv.screens.add(s.asked, u.Name, d)
+		}
+	}
 	if r.run != nil {
 		s.pending = &r
 		if st.current() != s {
@@ -314,6 +328,7 @@ func (st *Station) accept(r request) {
 		s.answer(reply{err: err})
 		return
 	}
+	r.until = time.Now().Add(r.every)
 	s.pending = &r
 	if st.current() != s || st.asleep.Load() || st.overlay != nil {
 		return
@@ -332,6 +347,7 @@ func (s *Session) answer(r reply) {
 		return
 	}
 	s.pending, s.ticked = nil, r.tick
+	s.answered, s.asked = time.Now(), s.At()
 	p.reply <- r
 }
 
@@ -424,11 +440,12 @@ func (st *Station) idle() {
 		}
 		return
 	}
+	if st.asleep.Load() {
+		st.term.Paint(st.srv.saverPanel(st))
+		return
+	}
 	p := st.Prefs()
 	if !p.Screensaver || since < time.Duration(p.Timeout)*time.Minute {
-		if st.asleep.Load() {
-			st.asleep.Store(false)
-		}
 		return
 	}
 	s := st.current()
