@@ -343,8 +343,9 @@ func activity(at string) string {
 
 var activities = map[string]string{"main_menu": "MENU", "extended_menu": "MENU", "games": "GAMES", "about_user": "ROLODEX",
 	"conferences": "CONF", "topics": "CONF", "topic_view": "TOPIC", "mail_view": "MAIL", "purge_mail": "MAIL", "spam_list": "MAIL",
-	"direct_messages": "DM", "note_view": "NOTES", "new_note": "NOTES", "poll_view": "POLLS", "poll_comments": "POLLS", "password_reset": "LOGON"}
+	"direct_messages": "DM", "note_view": "NOTES", "new_note": "NOTES", "poll_view": "POLLS", "poll_comments": "POLLS", "password_reset": "LOGON",
+	"telnet": "TELNET", "ssh": "SSH", "irc": "IRCD"}
 
-var screenNames = map[string]string{"dm": "Direct Message", "oneliners": "One Liners", "tso": "Command Line", "sdsf": "SDSF", "ispf": "ISPF Editor",
+var screenNames = map[string]string{"dm": "Direct Message", "oneliners": "One Liners", "tso": "Command Line", "telnet": "Telnet", "ssh": "SSH", "irc": "IRC", "sdsf": "SDSF", "ispf": "ISPF Editor",
 	"rolodex": "User Rolodex", "dslist": "DSLIST", "dbmon": "DBMON", "deltamon": "DELTAMON", "usercpu": "User CPU", "rtmon": "RT Monitor", "basic": "BASIC", "assembler": "Assembler", "infocom": "Infocom",
 	"chess": "Chess", "chess_game": "Chess Game", "chess_problems": "Chess Problems", "chess_solver": "Chess Solver", "chess_examples": "Chess Solver"}

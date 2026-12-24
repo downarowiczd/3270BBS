@@ -406,7 +406,7 @@ func (st *Station) input(rec []byte) {
 	switch r.Key {
 	case tn3270.KeyClear, tn3270.PA1, tn3270.PA2, tn3270.PA3:
 		// These keys send no text. CLEAR has erased the screen.
-		if r.Key != tn3270.PA1 {
+		if r.Key != tn3270.PA1 && !(p.Attention && r.Key != tn3270.KeyClear) {
 			st.term.Paint(p)
 			return
 		}

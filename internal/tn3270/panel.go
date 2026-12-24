@@ -108,6 +108,9 @@ type Panel struct {
 	// Buffer asks for the whole screen buffer after an attention key, so that
 	// text typed in the middle of an empty field keeps its column.
 	Buffer bool
+	// Attention hands PA2 and PA3 to the program, which otherwise redraw the
+	// screen.
+	Attention bool
 }
 
 // NewPanel returns an empty panel.

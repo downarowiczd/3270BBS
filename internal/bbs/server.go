@@ -55,6 +55,7 @@ type Server struct {
 	pastes   *pasteDesk
 	web      *webState
 	chess    *chessRoom
+	outbound outbound // connections of users to other computers
 
 	pastesNew bool // the directory of the shared files was made just now
 

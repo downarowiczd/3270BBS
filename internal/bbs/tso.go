@@ -23,10 +23,12 @@ var tsoHelp = [][2]string{
 	{"BCAST", "Display the system broadcast message"}, {"CALC", "Interactive calculator (like bc). Type QUIT to exit"},
 	{"CLEAR", "Clear the screen"}, {"CLS", "Clear the screen (alias for CLEAR)"}, {"CPU", "Display system load information"},
 	{"GO", "GO bbs://... - follow a link; bare GO uses the PF22 buffer"}, {"HELP", "Display available commands"},
-	{"ISPF", "Return to the main menu (alias for MENU)"}, {"LOGOFF", "Log off the system"}, {"LOGON", "Log on as another user: LOGON or LOGON <userid>"},
+	{"IRC", "IRC [server] [port] - chat; default irc.efnet.org 6667"},
+	{"ISPF", "Return to the main menu (alias for MENU)"}, {"LOGOFF", "Log off the system"}, {"LOGON", "Log on as another user: LOGON  or  LOGON <userid>"},
 	{"MENU", "Return to the main menu"}, {"METAR", "Show aviation weather (METAR) for an ICAO airport code"},
-	{"MOTD", "Change the message of the day (administrators only)"}, {"RESET", "Admin: RESET LOCKOUT <user> or RESET LOCKOUT IP <ip>"},
-	{"SEND", "Send a short message to a user in command line mode"}, {"TIME", "Display current time in multiple time zones"},
+	{"MOTD", "Change the message of the day (administrators only)"}, {"RESET", "Admin: RESET LOCKOUT <user>  or  RESET LOCKOUT IP <ip>"},
+	{"SEND", "Send a short message to a user in command line mode"}, {"SSH", "SSH [user@]host [port] - line mode; PA2=Ctrl-C, PA3=Disconnect"},
+	{"TELNET", "TELNET host [port] - line mode; PA2=Ctrl-C, PA3=Disconnect"}, {"TIME", "Display current time in multiple time zones"},
 	{"UPTIME", "Show system uptime and start time"}, {"USER", "Show statistics for a specific user"},
 	{"WEATHER", "Show weather for a city or ZIP code (e.g., WEATHER London)"}, {"WHO", "Show users logged into the system"},
 	{"WIKI", "Display Wikipedia article for a subject"},
@@ -88,7 +90,7 @@ func (s *Session) tso() {
 		switch strings.ToUpper(verb) {
 		case "HELP":
 			for _, h := range tsoHelp {
-				up(fmt.Sprintf("%-10s %s", h[0], h[1]))
+				up(fmt.Sprintf("%-9s %s", h[0], h[1]))
 			}
 		case "MENU", "ISPF":
 			return
@@ -194,6 +196,10 @@ func (s *Session) tso() {
 			default:
 				up("Usage: RESET LOCKOUT <username>  or  RESET LOCKOUT IP <ip-address>")
 			}
+		case "TELNET", "SSH":
+			up(s.remoteLogin(strings.ToUpper(verb), arg))
+		case "IRC":
+			up(s.irc(arg))
 		case "WEATHER", "METAR", "WIKI":
 			if arg == "" {
 				up("Usage: " + verb + " " + map[string]string{"WEATHER": "<city or ZIP code>", "METAR": "<ICAO airport code>", "WIKI": "<subject>"}[strings.ToUpper(verb)])
