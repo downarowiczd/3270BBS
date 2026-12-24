@@ -264,36 +264,55 @@ func (t *Term) DecodeBuffer(p *Panel, rec []byte) (Response, bool) {
 	return r, t.enc.decodeBuffer(p, rec, &r)
 }
 
+// Host is a TN3270 host, seen from the terminal's end of the line.
+type Host struct {
+	conn net.Conn
+	r    *bufio.Reader
+	kind string
+}
+
+// NewHost starts a terminal of the given type on a connection to a host.
+func NewHost(conn net.Conn, terminal string) *Host {
+	return &Host{conn: conn, r: bufio.NewReader(conn), kind: terminal}
+}
+
+// Read returns the next record and answers the telnet options on the way.
+func (h *Host) Read() ([]byte, error) { return readRecord(h.r, h.conn, h.option) }
+
+// Write sends a record of the terminal.
+func (h *Host) Write(rec []byte) error { return writeRecord(h.conn, rec) }
+
+func (h *Host) option(cmd, opt byte, sub []byte) {
+	known := opt == optBinary || opt == optTType || opt == optEOR
+	switch {
+	case cmd == do && known:
+		h.conn.Write([]byte{iac, will, opt})
+	case cmd == do:
+		h.conn.Write([]byte{iac, wont, opt})
+	case cmd == will && known:
+		h.conn.Write([]byte{iac, do, opt})
+	case cmd == will:
+		h.conn.Write([]byte{iac, dont, opt})
+	case cmd == sb && opt == optTType && len(sub) > 0 && sub[0] == 1:
+		h.conn.Write(append(append([]byte{iac, sb, optTType, 0}, h.kind...), iac, se))
+	}
+}
+
 // Proxy connects the terminal to another TN3270 host until that host closes
 // the connection or the user presses PA3. onInput is called for each inbound
 // record.
 func (t *Term) Proxy(addr string, onInput func()) error {
-	host, err := net.DialTimeout("tcp", addr, 10*time.Second)
+	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
 	if err != nil {
 		return err
 	}
-	defer host.Close()
+	defer conn.Close()
+	host := NewHost(conn, t.Type)
 	defer t.Forget()
 	done := make(chan error, 1)
 	go func() {
-		r := bufio.NewReader(host)
-		option := func(cmd, opt byte, sub []byte) {
-			known := opt == optBinary || opt == optTType || opt == optEOR
-			switch {
-			case cmd == do && known:
-				host.Write([]byte{iac, will, opt})
-			case cmd == do:
-				host.Write([]byte{iac, wont, opt})
-			case cmd == will && known:
-				host.Write([]byte{iac, do, opt})
-			case cmd == will:
-				host.Write([]byte{iac, dont, opt})
-			case cmd == sb && opt == optTType && len(sub) > 0 && sub[0] == 1:
-				host.Write(append(append([]byte{iac, sb, optTType, 0}, t.Type...), iac, se))
-			}
-		}
 		for {
-			rec, err := readRecord(r, host, option)
+			rec, err := host.Read()
 			if err == nil && len(rec) > 0 {
 				err = t.Send(rec)
 			}
@@ -315,7 +334,7 @@ func (t *Term) Proxy(addr string, onInput func()) error {
 			if len(rec) > 0 && AID(rec[0]) == PA3 {
 				return nil
 			}
-			if err := writeRecord(host, rec); err != nil {
+			if err := host.Write(rec); err != nil {
 				return err
 			}
 		case err := <-done:

@@ -6,6 +6,7 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,8 @@ type Config struct {
 
 	StartTLS, StartHTTP, StartFTP, StartProxy, StartSSH bool
 	StartFinger, StartSMTP, StartWeb3270                bool
+	PasteTempHTTP                                       bool // a web server for PASTEBIN while HTTPD is stopped
+	TrustedProxies                                      []netip.Prefix
 
 	TLSCert, TLSKey string
 
@@ -71,7 +74,7 @@ func Default() *Config {
 		BBSName: "Forum3270",
 		Ports:   []int{3270}, HTTPPort: 9000, HTTPSPort: 9443, FTPPort: 2100,
 		SSHPort: 2222, FingerPort: 79, SMTPPort: 2525,
-		StartHTTP: true, StartFTP: true, StartProxy: true,
+		StartHTTP: true, StartFTP: true, StartProxy: true, PasteTempHTTP: true,
 		DBType: "sqlite3", SQLiteDB: "3270bbs.db",
 		NewUsersSendBan: 14, SMTPDropDimarc: true, FTPLimit: 20,
 	}
@@ -153,7 +156,7 @@ func Load(path string) (*Config, error) {
 	yes := map[string]*bool{
 		"start_tls": &c.StartTLS, "start_httpd": &c.StartHTTP, "start_ftpd": &c.StartFTP,
 		"start_proxy3270": &c.StartProxy, "start_sshd": &c.StartSSH, "start_fingerd": &c.StartFinger,
-		"start_smtpd": &c.StartSMTP, "start_web3270": &c.StartWeb3270,
+		"start_smtpd": &c.StartSMTP, "pastebin_temp_httpd": &c.PasteTempHTTP, "start_web3270": &c.StartWeb3270,
 		"verify_newuser_email": &c.VerifyNewUserEmail, "notify_admin_new_accounts": &c.NotifyAdminAccounts,
 		"smtp_drop_dimarc": &c.SMTPDropDimarc,
 	}
@@ -238,6 +241,19 @@ func Load(path string) (*Config, error) {
 			if !statsSeen {
 				c.ShowLogonStats, _ = Bool(v)
 				statsSeen = true
+			}
+		case "web3270_trusted_proxies":
+			for f := range strings.SplitSeq(v, ",") {
+				if f = strings.TrimSpace(f); f == "" {
+					continue
+				}
+				if a, err := netip.ParseAddr(f); err == nil {
+					c.TrustedProxies = append(c.TrustedProxies, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+				} else if n, err := netip.ParsePrefix(f); err == nil {
+					c.TrustedProxies = append(c.TrustedProxies, n.Masked())
+				} else {
+					warn("ignoring unparseable trusted proxy %q", f)
+				}
 			}
 		case "required_conferences":
 			c.RequiredConferences = append(c.RequiredConferences, parseList(p.raw)...)

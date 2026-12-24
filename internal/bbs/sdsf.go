@@ -120,6 +120,9 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 		}
 		if !v.Running() {
 			state, sc = "STOPPED", red
+			if v.Name == "HTTPD" && s.srv.pastes.serving() {
+				state, sc = "PB-ONLY", yellow
+			}
 		}
 		c := []Color{turquoise, white, turquoise, sc, turquoise, turquoise, turquoise}
 		p.Text(row, 3, turquoise, v.Name)

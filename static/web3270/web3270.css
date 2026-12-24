@@ -1,0 +1,28 @@
+:root { --cell: 18px; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+       background: #101312; color: #c8d0cc; font: 14px/1.4 system-ui, sans-serif; }
+header { width: 100%; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .4rem .8rem;
+         background: #1b201e; border-bottom: 1px solid #323a36; }
+header strong { margin-right: auto; }
+button, select { background: #28302c; color: inherit; border: 1px solid #46514b; border-radius: 4px; padding: .2rem .6rem; font: inherit; }
+button:hover { background: #35403a; }
+button:focus-visible, select:focus-visible, #screen:focus-visible { outline: 2px solid #5b9bd5; }
+main { padding: .8rem; max-width: 100%; overflow: auto; }
+#screen { position: relative; background: #000; padding: 6px; outline-offset: 2px; cursor: text;
+          font: var(--cell)/1.2 ui-monospace, "IBM 3270", "DejaVu Sans Mono", Menlo, Consolas, monospace; white-space: pre; }
+#screen div { height: 1.2em; }
+#screen span.b { animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #screen span.b { animation: none; font-weight: bold; } }
+#screen span.u { text-decoration: underline; text-underline-offset: 2px; }
+#screen a { color: inherit; }
+#screen span.cursor { background: #d8ded9 !important; color: #000 !important; }
+#screen.locked span.cursor { background: #7d8782 !important; }
+#screen.insert span.cursor { background: linear-gradient(transparent 60%, #d8ded9 60%) !important; color: inherit !important; }
+#status { display: flex; gap: 1rem; padding: .2rem 6px; color: #7fb4d9; font: 13px ui-monospace, monospace; border-top: 1px solid #2d4a5e; min-height: 1.6rem; }
+#where { margin-left: auto; }
+footer { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: center; padding: 0 .8rem 1rem; max-width: 62rem; }
+footer button { min-width: 3.1rem; font-size: 12px; }
+dialog { background: #1b201e; color: inherit; border: 1px solid #46514b; border-radius: 6px; }
+dialog td { padding: .15rem .8rem .15rem 0; }

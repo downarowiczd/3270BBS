@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{{.BBS}} Pastebin</title>
+<link rel="stylesheet" href="/pb/_/upload.css">
+</head>
+<body data-max-bytes="{{.Max}}" data-max-mb="{{.MB}}">
+<main>
+  <h1>{{.BBS}} Pastebin</h1>
+  <p class="lead">Share a picture, a document or any other file of up to {{.MB}} MB.
+    You get a <code>bbs://</code> link to paste into chat, a post or mail.</p>
+
+  <section id="pick">
+    <div id="drop" tabindex="0" role="button" aria-label="Choose a file">
+      <p><strong>Drop a file here</strong>, paste an image (Ctrl-V / Cmd-V),</p>
+      <p>or <label for="file" class="button">choose a file</label></p>
+      <input type="file" id="file">
+    </div>
+  </section>
+
+  <section id="chosen" hidden>
+    <img id="preview" alt="" hidden>
+    <p><span id="name"></span> <span id="size" class="muted"></span></p>
+    <p><label for="desc">Description (optional, up to 60 characters):</label><br>
+       <input type="text" id="desc" maxlength="60" autocomplete="off"
+              placeholder="What is it?"></p>
+    <progress id="progress" max="100" value="0" hidden></progress>
+    <p><button type="button" id="send">Upload</button>
+       <button type="button" id="other" class="secondary">Choose another file</button></p>
+  </section>
+
+  <p id="message" role="status"></p>
+
+  <section id="done" hidden>
+    <p>Your file is on the BBS. Its link:</p>
+    <p class="linkrow"><input type="text" id="link" readonly>
+       <button type="button" id="copy">Copy</button></p>
+    <p class="muted">The link is also in your 3270 session: on the PASTEBIN screen it is
+      copied, and F22 pastes it into chat or the editor. This upload page is used up;
+      press F5 on PASTEBIN for another one.</p>
+  </section>
+</main>
+<script src="/pb/_/upload.js"></script>
+</body>
+</html>

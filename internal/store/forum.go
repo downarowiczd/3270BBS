@@ -205,6 +205,20 @@ func (d *DB) Posts(topic int64) ([]Post, error) {
 	return list[Post](d, postSQL+"WHERE p.topic_id = ? ORDER BY p.post_id", topic)
 }
 
+// Reactions counts the likes and dislikes of each post of a topic.
+func (d *DB) Reactions(topic int64) map[int64][2]int {
+	type row struct {
+		Post, Likes, Dislikes int64
+	}
+	l, _ := list[row](d, `SELECT l.post_id, SUM(CASE WHEN l.is_like = 1 THEN 1 ELSE 0 END), SUM(CASE WHEN l.is_like = 1 THEN 0 ELSE 1 END)
+		FROM likes l JOIN posts p ON p.post_id = l.post_id WHERE p.topic_id = ? GROUP BY l.post_id`, topic)
+	out := map[int64][2]int{}
+	for _, r := range l {
+		out[r.Post] = [2]int{int(r.Likes), int(r.Dislikes)}
+	}
+	return out
+}
+
 // Post returns one post, without checking who may read it.
 func (d *DB) Post(id int64) (*Post, error) {
 	p, err := one[Post](d, postSQL+"WHERE p.post_id = ?", id)

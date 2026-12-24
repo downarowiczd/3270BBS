@@ -50,9 +50,14 @@ type Server struct {
 	logins   *loginLog
 	screens  *screenTimes
 	perf     perf
+	pastes   *pasteDesk
+	web      *webState
+
+	pastesNew bool // the directory of the shared files was made just now
 
 	exit     chan int
 	stopping atomic.Bool
+	stopText string   // the notice, once stopping is set
 	views    sync.Map // public notes that others have read, by note number
 }
 
@@ -80,6 +85,14 @@ func (v *Service) Running() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.close != nil && !v.paused
+}
+
+// State is what the operator's displays say about the service.
+func (v *Service) State() string {
+	if v.Running() {
+		return "STARTED"
+	}
+	return "STOPPED"
 }
 
 // Admits reports whether users may log on by this service.
@@ -187,6 +200,7 @@ func New(c *config.Config, db *store.DB, l *Syslog) *Server {
 	s := &Server{DB: db, Started: time.Now(), stations: map[*Station]bool{}, motd: c.MOTD, Log: l,
 		Wall: loadFirewall("3270bbs.banned.ip"), Chat: newChatRoom(), logins: &loginLog{}, screens: &screenTimes{}, exit: make(chan int, 1)}
 	s.cfg.Store(c)
+	s.pastes, s.web = newPasteDesk(s), newWebState()
 	none := func([]int) (func(), error) { return func() {}, nil }
 	s.services = []*Service{
 		{Name: "FTPD", Kind: "FTP SRV", Ports: []int{c.FTPPort}, open: s.openFTP},
@@ -220,6 +234,7 @@ func (s *Server) Service(name string) *Service {
 // operator shuts the BBS down.
 func (s *Server) Run() (int, error) {
 	c := s.Cfg()
+	s.openPastes()
 	for _, name := range c.RequiredConferences {
 		s.requireConference(name)
 	}
@@ -250,9 +265,14 @@ func (s *Server) Run() (int, error) {
 
 // Shutdown warns the users and ends the BBS after the delay.
 func (s *Server) Shutdown(code int, delay time.Duration, text string) {
-	if s.stopping.Swap(true) {
+	s.mu.Lock()
+	if s.stopping.Load() {
+		s.mu.Unlock()
 		return
 	}
+	s.stopText = text
+	s.stopping.Store(true)
+	s.mu.Unlock()
 	log.Print(text)
 	go func() {
 		s.Broadcast(text)
@@ -288,7 +308,8 @@ func (s *Server) housekeeping() {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	for n := 0; ; n++ {
-		if n%360 == 0 {
+		s.pastes.sweep()
+		if n%2160 == 0 { // every 6 hours
 			if k, err := s.DB.TrimActivity(store.Now() - 90*86400); err == nil && k > 0 {
 				log.Printf("%d old activity records deleted", k)
 			}

@@ -28,9 +28,12 @@ func (st *Station) setClip(link string) {
 	st.link = link
 }
 
-// copyLink puts a link on the clipboard and returns the message about it. The
-// name is only an ornament.
-func (s *Session) copyLink(kind, name string, id int64) string {
+// linkTo makes the bbs:// link of a thing. The name is only an ornament.
+func linkTo(kind, name string, id int64) string {
+	limit := 24
+	if kind == "paste" {
+		limit = 19
+	}
 	var b strings.Builder
 	upper := true
 	for _, r := range name {
@@ -44,11 +47,16 @@ func (s *Session) copyLink(kind, name string, id int64) string {
 			r = unicode.ToUpper(r)
 			upper = false
 		}
-		if b.Len() < 24 {
+		if b.Len() < limit {
 			b.WriteRune(r)
 		}
 	}
-	l := "bbs://" + kind + b.String() + strconv.FormatInt(id, 10)
+	return "bbs://" + kind + b.String() + strconv.FormatInt(id, 10)
+}
+
+// copyLink puts a link on the clipboard and returns the message about it.
+func (s *Session) copyLink(kind, name string, id int64) string {
+	l := linkTo(kind, name, id)
 	s.setClip(l)
 	return "Link copied: " + l
 }
