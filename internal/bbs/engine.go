@@ -147,6 +147,11 @@ func (st *Station) Rows() int { return st.term.Rows }
 // panel starts an empty screen.
 func (st *Station) panel() *tn3270.Panel { return tn3270.NewPanel(st.term.Rows, st.term.Cols) }
 
+// fullPanel starts an empty screen of the terminal's own size.
+func (st *Station) fullPanel() *tn3270.Panel {
+	return tn3270.NewPanel(st.term.FullRows, st.term.FullCols)
+}
+
 // Hangup drops the line.
 func (st *Station) Hangup() {
 	st.endOnce.Do(func() {

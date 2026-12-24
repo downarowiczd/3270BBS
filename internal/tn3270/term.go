@@ -36,9 +36,12 @@ var ErrTooSmall = errors.New("terminal smaller than 24x80")
 // Term is a connected 3270 display station.
 type Term struct {
 	Rows, Cols int
-	Type       string
-	Codepage   string
-	Graphics   bool
+	// The whole display, for the few screens that are not laid out for one of
+	// the three sizes.
+	FullRows, FullCols int
+	Type               string
+	Codepage           string
+	Graphics           bool
 
 	// Bytes and records since the connection began.
 	BytesIn, BytesOut, Sent atomic.Int64
@@ -70,6 +73,7 @@ func Accept(conn net.Conn) (*Term, error) {
 	if rows < 24 || cols < 80 {
 		return t, ErrTooSmall
 	}
+	t.FullRows, t.FullCols = rows, cols
 	// Three layouts exist; any other size uses the largest one that fits.
 	switch {
 	case cols != 80:

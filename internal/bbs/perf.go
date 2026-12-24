@@ -348,4 +348,4 @@ var activities = map[string]string{"main_menu": "MENU", "extended_menu": "MENU",
 
 var screenNames = map[string]string{"dm": "Direct Message", "oneliners": "One Liners", "tso": "Command Line", "telnet": "Telnet", "ssh": "SSH", "irc": "IRC", "sdsf": "SDSF", "nje": "NJE Network", "newsgroups": "Newsgroups", "global_chat": "Federated Chat", "ispf": "ISPF Editor",
 	"rolodex": "User Rolodex", "dslist": "DSLIST", "dbmon": "DBMON", "deltamon": "DELTAMON", "usercpu": "User CPU", "rtmon": "RT Monitor", "basic": "BASIC", "assembler": "Assembler", "infocom": "Infocom",
-	"chess": "Chess", "chess_game": "Chess Game", "chess_problems": "Chess Problems", "chess_solver": "Chess Solver", "chess_examples": "Chess Solver"}
+	"spreadsheet": "Outshine", "chess": "Chess", "chess_game": "Chess Game", "chess_problems": "Chess Problems", "chess_solver": "Chess Solver", "chess_examples": "Chess Solver"}

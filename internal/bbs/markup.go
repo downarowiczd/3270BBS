@@ -20,7 +20,7 @@ var tagColors = map[string]Color{
 	"pink": pink, "magenta": pink, "white": white, "black": white,
 }
 
-var linkRE = regexp.MustCompile(`bbs://[A-Za-z0-9]+`)
+var linkRE = regexp.MustCompile(`bbs://(?:sheet/[A-Za-z0-9._-]+/[A-Za-z0-9_-]+|[A-Za-z0-9]+)`)
 
 // markup breaks a text into lines of at most width positions and interprets
 // its color tags. A tag stays in effect until the next one.

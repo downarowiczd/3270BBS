@@ -92,7 +92,11 @@ var parseRE = regexp.MustCompile(`^bbs://(topic|post|item|user|conf|chat|paste|p
 // follow opens what a link refers to. It returns a message if that is not
 // there, or not for this user.
 func (s *Session) follow(link string) string {
-	m := parseRE.FindStringSubmatch(strings.TrimSpace(link))
+	link = strings.TrimSpace(link)
+	if m := sheetLink.FindStringSubmatch(link); m != nil {
+		return s.openSheet(m[1], m[2], 0)
+	}
+	m := parseRE.FindStringSubmatch(link)
 	if m == nil {
 		return noLink
 	}

@@ -300,6 +300,7 @@ func (s *Server) closeAccount(u *store.User) error {
 	for _, p := range l {
 		s.removePaste(p.ID)
 	}
+	s.dropSheets(u)
 	for _, st := range s.Stations() {
 		if o := st.User(); o != nil && o.ID == u.ID {
 			st.Hangup()
