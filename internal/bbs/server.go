@@ -59,6 +59,7 @@ type Server struct {
 	outbound outbound // connections of users to other computers
 	market   market.Service
 	ai       *assistant
+	nje      *njeDesk
 
 	pastesNew bool // the directory of the shared files was made just now
 
@@ -206,7 +207,7 @@ func (v *Service) used() { v.Last.Store(time.Now().Unix()) }
 // New prepares a BBS on an open database.
 func New(c *config.Config, db *store.DB, l *Syslog) *Server {
 	s := &Server{DB: db, Started: time.Now(), stations: map[*Station]bool{}, shells: map[*shell]bool{}, motd: c.MOTD, Log: l,
-		Wall: loadFirewall("3270bbs.banned.ip"), chess: newChessRoom(), Chat: newChatRoom(), logins: &loginLog{}, screens: newScreenTimes(), exit: make(chan int, 1)}
+		Wall: loadFirewall("3270bbs.banned.ip"), chess: newChessRoom(), Chat: newChatRoom(), logins: &loginLog{}, screens: newScreenTimes(), nje: newNJEDesk(), exit: make(chan int, 1)}
 	s.cfg.Store(c)
 	s.pastes, s.web = newPasteDesk(s), newWebState()
 	none := func([]int) (func(), error) { return func() {}, nil }
@@ -220,6 +221,7 @@ func New(c *config.Config, db *store.DB, l *Syslog) *Server {
 		{Name: "FINGERD", Kind: "FIN SRV", Ports: []int{c.FingerPort}, open: s.openFinger},
 		{Name: "SMTPD", Kind: "MXE SRV", Ports: []int{c.SMTPPort}, open: s.openSMTP},
 		{Name: "WEB3270", Kind: "W3E SRV", open: none},
+		{Name: "NJE", Kind: "NJE NODE", Ports: []int{c.NJE.Port}, open: s.openNJE},
 	}
 	for _, v := range s.services {
 		v.Config = v.Ports
@@ -251,7 +253,7 @@ func (s *Server) Run() (int, error) {
 		return 1, err
 	}
 	for name, on := range map[string]bool{"TN3270TS": c.StartTLS, "HTTPD": c.StartHTTP, "FTPD": c.StartFTP, "PROX3270": c.StartProxy,
-		"SSHD": c.StartSSH, "FINGERD": c.StartFinger, "SMTPD": c.StartSMTP, "WEB3270": c.StartWeb3270 && c.StartHTTP} {
+		"SSHD": c.StartSSH, "FINGERD": c.StartFinger, "SMTPD": c.StartSMTP, "WEB3270": c.StartWeb3270 && c.StartHTTP, "NJE": c.NJE.Start} {
 		if !on {
 			continue
 		}

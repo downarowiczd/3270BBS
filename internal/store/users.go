@@ -23,6 +23,10 @@ import (
 // systemUsers are the accounts that nobody logs on with.
 var systemUsers = []string{"noreply", "smtp"}
 
+// NJEUser is the sender of the NOTEs that come over the NJE network. The
+// account is made when the node is started for the first time.
+const NJEUser = "nje"
+
 // User is an account.
 type User struct {
 	ID        int64
@@ -88,7 +92,7 @@ func (u *User) IsMod() bool { return u.Admin.On() || u.Mod.On() }
 
 // System reports whether this is an account that nobody logs on with.
 func (u *User) System() bool {
-	return slices.Contains(systemUsers, strings.ToLower(u.Name)) || strings.EqualFold(u.Name, AIBot)
+	return slices.Contains(systemUsers, strings.ToLower(u.Name)) || strings.EqualFold(u.Name, AIBot) || strings.EqualFold(u.Name, NJEUser)
 }
 
 // AIBot is the author of the answers of the chat robot.

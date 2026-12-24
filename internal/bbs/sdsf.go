@@ -88,7 +88,7 @@ func (s *Server) counts(name string) (posts, topics int, logons int64) {
 }
 
 // draw writes the line of a job.
-func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
+func (j jobRow) draw(p *Panel, row int, r reading, srv *Server, loc *time.Location) {
 	put := func(cols []int, colors []Color, f ...string) {
 		for i, t := range f {
 			p.Text(row, cols[i], colors[i], t)
@@ -97,7 +97,7 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 	at := []int{12, 24, 30, 42, 53, 57, 61, 64, 69}
 	switch {
 	case j.st != nil:
-		posts, topics, n := s.srv.counts(j.name)
+		posts, topics, n := srv.counts(j.name)
 		w := []Color{white, white, white, white, white, white, white, white, white}
 		slots := 0
 		for _, x := range j.st.Sessions() {
@@ -110,19 +110,19 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 			where = activity(c.At())
 		}
 		p.Text(row, 3, white, j.name)
-		put(at, w, where, fmt.Sprintf("%5.1f", r.users[j.name].now), "-"+ago(j.st.lastAct()), j.st.Started.In(s.User().Location()).Format("15:04:05"),
+		put(at, w, where, fmt.Sprintf("%5.1f", r.users[j.name].now), "-"+ago(j.st.lastAct()), j.st.Started.In(loc).Format("15:04:05"),
 			fmt.Sprintf("%3d", posts), fmt.Sprintf("%3d", topics), fmt.Sprintf("%2d", slots), fmt.Sprintf("%4d", n), j.st.term.Model())
 	case j.ssh != nil:
-		posts, topics, n := s.srv.counts(j.name)
+		posts, topics, n := srv.counts(j.name)
 		w := []Color{white, white, white, white, white, white, white, white}
 		p.Text(row, 3, white, j.name+"@")
-		put(at, w, "SSH", "  0.0", "-"+ago(time.Since(time.Unix(j.ssh.last.Load(), 0))), j.ssh.started.In(s.User().Location()).Format("15:04:05"),
+		put(at, w, "SSH", "  0.0", "-"+ago(time.Since(time.Unix(j.ssh.last.Load(), 0))), j.ssh.started.In(loc).Format("15:04:05"),
 			fmt.Sprintf("%3d", posts), fmt.Sprintf("%3d", topics), " 1", fmt.Sprintf("%4d", n))
 	case j.gone != nil:
-		posts, topics, n := s.srv.counts(j.name)
+		posts, topics, n := srv.counts(j.name)
 		b := []Color{blue, blue, blue, blue, blue, blue, blue, blue}
 		p.Text(row, 3, blue, j.name)
-		put(at, b, "DISC", "  0.0", "-"+ago(time.Since(j.gone.Out)), j.gone.In.In(s.User().Location()).Format("15:04:05"),
+		put(at, b, "DISC", "  0.0", "-"+ago(time.Since(j.gone.Out)), j.gone.In.In(loc).Format("15:04:05"),
 			fmt.Sprintf("%3d", posts), fmt.Sprintf("%3d", topics), " 1", fmt.Sprintf("%4d", n))
 	case j.svc != nil:
 		v := j.svc
@@ -132,7 +132,7 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 		}
 		if !v.Running() {
 			state, sc = "STOPPED", red
-			if v.Name == "HTTPD" && s.srv.pastes.serving() {
+			if v.Name == "HTTPD" && srv.pastes.serving() {
 				state, sc = "PB-ONLY", yellow
 			}
 		}
@@ -142,7 +142,11 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 		if v.Name == "TN3270D" || v.Name == "TN3270TS" {
 			third = v.Conns.Load()
 		}
-		put(at, c, v.Kind, "  0.0", last, state, fmt.Sprintf("%3d", v.Good.Load()), fmt.Sprintf("%3d", v.Bad.Load()), fmt.Sprintf("%2d", third))
+		good, bad := v.Good.Load(), v.Bad.Load()
+		if v.Name == "NJE" {
+			good, bad, third = srv.njeCounts()
+		}
+		put(at, c, v.Kind, "  0.0", last, state, fmt.Sprintf("%3d", good), fmt.Sprintf("%3d", bad), fmt.Sprintf("%2d", third))
 	default:
 		kind := map[string]string{"CATALOG": "IEFPROC", "SMF": "IEFPROC", "*MASTER*": ""}
 		k, ok := kind[j.name]
@@ -152,6 +156,13 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 		p.Text(row, 3, turquoise, j.name)
 		put(at, []Color{turquoise, white, turquoise, turquoise}, k, "  0.1", "-1 sec", "STARTED")
 	}
+}
+
+// text is the line in a report, with the times in UTC.
+func (j jobRow) text(srv *Server, r reading) string {
+	p := tn3270.NewPanel(1, 80)
+	j.draw(p, 0, r, srv, time.UTC)
+	return p.RowText(0)
 }
 
 func (s *Session) sdsf() {
@@ -172,7 +183,7 @@ func (s *Session) sdsf() {
 		var rows []jobRow
 		for i := 0; i < size && top+i < len(jobs); i++ {
 			j := jobs[top+i]
-			j.draw(p, 3+i, r, s)
+			j.draw(p, 3+i, r, s.srv, s.User().Location())
 			if admin && (j.st != nil || j.ssh != nil || j.gone != nil || j.svc != nil && j.svc.Ports != nil) {
 				p.Field("s"+strconv.Itoa(i), 3+i, 1, 1, "", turquoise)
 			}
@@ -299,7 +310,7 @@ func (s *Session) sdsfHelp(p *Panel, admin bool) {
 	l := []string{"|TSYSTEM HELP - Press any key to close", "", "HEADER: TCB=Threads MEM=Memory CPU=% TXH=Trans/Hr MAX=PeakUsers", "",
 		"|YUSER: P-S=Posts TO=Topics SC=Sessions LOG=Number of logons", "", "|YSERVERS    P-S       | TO          | SC",
 		"|T  FTPD:    Logins OK | Logins Fail | File Transfers", "|T  SSHD:    Logins OK | Logins Fail | -",
-		"|T  TN3270:  Connects  | Conn Fail   | Active Sessions", "|B  FINGERD: Queries   | Errors      | -", "|B  SMTPD:   Received  | Sent        | Queued", ""}
+		"|T  TN3270:  Connects  | Conn Fail   | Active Sessions", "|B  FINGERD: Queries   | Errors      | -", "|B  SMTPD:   Received  | Sent        | Queued", "|B  NJE:     Msgs In   | Msgs Out    | Files", ""}
 	if admin {
 		l = append(l, "|WS    = mark a user with any character + Enter: user details", "|WS    = mark a server row + Enter: change its port (runtime)")
 	}
@@ -311,6 +322,7 @@ var replies = map[string][2]string{"FTPD": {}, "TN3270D": {}, "TN3270TS": {"TN32
 	"HTTPD": {"HTTPD server started", "HTTPD server paused"}, "PROX3270": {"PROX3270 server started", "PROX3270 server paused"},
 	"SSHD": {"SSH server started", "SSH server paused"}, "FINGERD": {"Finger server started", "Finger server paused"},
 	"SMTPD":   {"SMTP server starting - see LOG for the result", "SMTP server paused"},
+	"NJE":     {"NJE node started", "NJE node stopped"},
 	"WEB3270": {"WEB3270 terminal client started", "WEB3270 terminal client paused"}}
 
 // operator runs a command of the SDSF command line.

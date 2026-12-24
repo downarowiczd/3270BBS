@@ -112,9 +112,11 @@ type Session struct {
 	recall   []string // commands typed on the menus, for F12
 	menu     menuState
 	board    *chessSettings
-	leave    bool    // go back to the main menu
-	logoff   bool    // go back to the logon screen
-	relogon  *string // after TSO LOGON, with the name if one was typed
+	njeRedo  []string // lines of the NJE screen, newest first
+	njeAt    int      // the one that F12 brings next
+	leave    bool     // go back to the main menu
+	logoff   bool     // go back to the logon screen
+	relogon  *string  // after TSO LOGON, with the name if one was typed
 }
 
 func newStation(s *Server, t *tn3270.Term, via string, port int) *Station {

@@ -52,6 +52,11 @@ func (s *Session) mail() {
 				who, status = m.To, "Sent"
 			case m.External() != "":
 				who = "-EXT-"
+			case m.NJE() != "":
+				who = m.NJE()
+				if o, _, via := strings.Cut(who, " via "); via {
+					who = "!" + o
+				}
 			}
 			if !sent {
 				if m.Replied.On() {
@@ -61,7 +66,15 @@ func (s *Session) mail() {
 					status, c = "Unread", red
 				}
 			}
-			p.Text(row, 4, red, tn3270.Cut(who, 8)).Text(row, 13, white, tn3270.Ellipsis(preview(&m), 46)).
+			col, width := 13, 46
+			if m.NJE() != "" && !sent {
+				who = tn3270.Cut(who, 17)
+				col = max(13, 5+len(who))
+				width -= col - 13
+			} else {
+				who = tn3270.Cut(who, 8)
+			}
+			p.Text(row, 4, red, who).Text(row, col, white, tn3270.Ellipsis(preview(&m), width)).
 				Text(row, 61, white, s.day(m.Created)).Text(row, 71, c, status)
 		}
 		r, marks, under := s.table(t)
@@ -92,7 +105,7 @@ func (s *Session) mail() {
 }
 
 func preview(m *store.Message) string {
-	if m.External() != "" {
+	if m.External() != "" || m.NJE() != "" {
 		return m.Subject()
 	}
 	return strings.TrimSpace(strings.NewReplacer("\r", "", "\n", " ").Replace(store.StripTags(m.Text)))
@@ -107,7 +120,9 @@ func (s *Session) viewMessage(id int64) string {
 		return "That message is gone"
 	}
 	mine := m.ToID == u.ID
-	ext := m.External()
+	ext, net := m.External(), m.NJE()
+	out := ext + net // the sender, when he is not a user of this BBS
+	netAddr, _, forged := strings.Cut(net, " via ")
 	system := strings.EqualFold(m.From, "noreply")
 	to, _ := db.Recipients(m)
 	top, msg, note, help := 0, "", "", false
@@ -117,8 +132,8 @@ func (s *Session) viewMessage(id int64) string {
 		p.Text(0, 31, blue, "View Message")
 		first := 4
 		p.Text(1, 1, blue, "From:").Text(2, 1, blue, "To:").Text(3, 1, blue, "Message:")
-		if ext != "" {
-			p.Text(1, 11, red, tn3270.Cut(ext, 68))
+		if out != "" {
+			p.Text(1, 11, red, tn3270.Cut(out, 68))
 		} else {
 			p.Text(1, 11, red, m.From).Text(1, 19, red, points(m.FromK))
 		}
@@ -129,7 +144,7 @@ func (s *Session) viewMessage(id int64) string {
 		}
 		p.Text(3, 11, white, fmt.Sprintf("#%d - %s", m.ID, dayTime(s.local(m.Created))))
 		text := m.Text
-		if ext != "" {
+		if out != "" {
 			p.Text(4, 1, blue, "Subject:").Text(4, 11, white, tn3270.Cut(m.Subject(), 68))
 			first, text = 6, m.Body()
 		}
@@ -147,7 +162,7 @@ func (s *Session) viewMessage(id int64) string {
 			p.Text(-2, 1, green, note, reverse)
 		}
 		k := "F1=Help F3=Messages "
-		if mine && !system && (ext == "" || s.srv.mailEnabled()) {
+		if mine && !system && (ext == "" || s.srv.mailEnabled()) && (net == "" || !forged && s.srv.njeStarted()) {
 			k += "F4=Reply "
 		}
 		k += "F5=About "
@@ -161,6 +176,8 @@ func (s *Session) viewMessage(id int64) string {
 		}
 		if ext != "" {
 			p.Text(-1, x, blue, "F2=Forward F6=Block")
+		} else if net != "" {
+			p.Text(-1, x, blue, "F6=Block")
 		} else {
 			p.Text(-1, x, blue, "F22=FollowLink")
 		}
@@ -199,12 +216,16 @@ func (s *Session) viewMessage(id int64) string {
 				msg = "You wrote this message yourself"
 			case system:
 				msg = "This message cannot be answered"
-			case ext != "":
+			case net != "" && forged:
+				msg = "The sender is not known for certain: this NOTE cannot be answered"
+			case net != "" && !s.srv.njeStarted():
+				msg = "NJE is not running"
+			case out != "":
 				var quote []string
 				for _, l := range plain(m.Body(), 74) {
 					quote = append(quote, "> "+l)
 				}
-				if msg = s.compose(&draft{external: ext, subject: reSubject(m.Subject()), text: "\n\n" + strings.Join(quote, "\n"), answer: m.ID}); msg != "" {
+				if msg = s.compose(&draft{external: ext, nje: netAddr, subject: reSubject(m.Subject()), text: "\n\n" + strings.Join(quote, "\n"), answer: m.ID}); msg != "" {
 					return msg
 				}
 			default:
@@ -213,16 +234,20 @@ func (s *Session) viewMessage(id int64) string {
 				}
 			}
 		case tn3270.F5:
-			if ext != "" || !s.aboutUser(m.From) {
+			if out != "" || !s.aboutUser(m.From) {
 				msg = "No About Me."
 			}
 		case tn3270.F6:
-			if ext == "" {
+			addr := netAddr
+			if ext != "" {
+				addr = senderAddress(ext)
+			}
+			if out == "" {
 				msg = "Only senders outside the system can be blocked"
-			} else if err := db.Block(u.ID, senderAddress(ext), true); err != nil {
+			} else if err := db.Block(u.ID, addr, true); err != nil {
 				msg = failed(err)
 			} else {
-				note = "Blocked: " + tn3270.Cut(senderAddress(ext), 60)
+				note = "Blocked: " + tn3270.Cut(addr, 60)
 			}
 		case tn3270.F7:
 			top = max(0, top-size)
@@ -238,8 +263,8 @@ func (s *Session) viewMessage(id int64) string {
 			}
 		case tn3270.F10:
 			from := m.From
-			if ext != "" {
-				from = ext
+			if out != "" {
+				from = out
 			}
 			subject := tn3270.Cut("Message from "+from, 60)
 			if _, err := db.SaveNote(store.Note{UserID: u.ID, Subject: subject, Content: m.Text}); err != nil {
@@ -293,6 +318,7 @@ func senderAddress(s string) string {
 type draft struct {
 	to       [3]string
 	external string // Internet addresses
+	nje      string // users of other NJE nodes
 	cc       string
 	subject  string
 	text     string
@@ -312,6 +338,7 @@ func (s *Session) compose(d *draft) string {
 	enabled := s.srv.mailEnabled()
 	var to []*store.User
 	var out, cc []string
+	var notes []njeAddress
 	for {
 		s.at("compose")
 		p := s.panel()
@@ -331,6 +358,12 @@ func (s *Session) compose(d *draft) string {
 			input(p, "cc", 10, 20, 57, d.cc, green)
 			row = 13
 		}
+		net := s.srv.njeStarted()
+		if net {
+			p.Text(row-1, 3, blue, "NJE to:")
+			input(p, "nje", row-1, 20, 57, d.nje, green)
+			row += 2
+		}
 		if u.Admin.On() {
 			p.Text(row, 3, yellow, "Administrator note: Enter *ALL* to send to all registered users")
 		}
@@ -344,6 +377,9 @@ func (s *Session) compose(d *draft) string {
 			d.to[i] = field(r, "to"+strconv.Itoa(i))
 		}
 		d.subject, d.external, d.cc = field(r, "subject"), field(r, "ext"), field(r, "cc")
+		if net {
+			d.nje = field(r, "nje")
+		}
 		msg, cursor = "", "to0"
 		switch r.Key {
 		case tn3270.F1:
@@ -396,9 +432,18 @@ func (s *Session) compose(d *draft) string {
 				msg, cursor = "Not a valid address: "+tn3270.Cut(a, 50), "ext"
 			}
 		}
+		if notes = nil; d.nje != "" && msg == "" {
+			var err error
+			if notes, err = s.srv.njeAddresses(d.nje); err != nil {
+				msg = err.Error()
+				if net {
+					cursor = "nje"
+				}
+			}
+		}
 		switch {
 		case msg != "":
-		case len(to) == 0 && len(out) == 0:
+		case len(to) == 0 && len(out) == 0 && len(notes) == 0:
 			msg = "Please enter at least one recipient"
 		case len(out)+len(cc) > 10:
 			msg, cursor = "No more than 10 Internet recipients are allowed", "ext"
@@ -414,6 +459,9 @@ func (s *Session) compose(d *draft) string {
 		names = append(names, o.Name)
 	}
 	names = append(names, out...)
+	for _, a := range notes {
+		names = append(names, a.String())
+	}
 	saved := s.edit("Message to: "+strings.Join(names, ", "), d.text, func(text string) string {
 		if store.Words(text) == 0 {
 			return "The message is empty"
@@ -429,6 +477,11 @@ func (s *Session) compose(d *draft) string {
 				return err.Error()
 			}
 			body += "\n\n-- \nAlso sent to: " + strings.Join(append(slices.Clone(out), cc...), ", ")
+		}
+		if len(notes) > 0 {
+			if err := s.srv.sendNotes(u, notes, d.subject, text); err != nil {
+				return err.Error()
+			}
 		}
 		if len(to) > 0 {
 			if err := db.SendMail(u, to, d.subject, body); err != nil {

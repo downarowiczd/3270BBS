@@ -38,6 +38,23 @@ func (m *Message) External() string {
 	return ""
 }
 
+const njeFrom = "NJE-From: "
+
+// NJE returns the sender of a NOTE from the NJE network, or "". The text has
+// the subject, an empty line, the sender, an empty line and the NOTE. A sender
+// followed by " via NODE" says that he is of this system, which is not true.
+func (m *Message) NJE() string {
+	if !strings.EqualFold(m.From, NJEUser) {
+		return ""
+	}
+	if l := strings.SplitN(m.Text, "\n", 4); len(l) > 2 {
+		if o, ok := strings.CutPrefix(l[2], njeFrom); ok {
+			return o
+		}
+	}
+	return ""
+}
+
 // Subject is the subject without color tags.
 func (m *Message) Subject() string {
 	if m.External() != "" {
@@ -54,6 +71,12 @@ func (m *Message) Subject() string {
 func (m *Message) Body() string {
 	if m.External() != "" {
 		return externalRE.FindStringSubmatch(m.Text)[4]
+	}
+	if m.NJE() != "" {
+		if l := strings.SplitN(m.Text, "\n", 4); len(l) > 3 {
+			return strings.TrimPrefix(l[3], "\n")
+		}
+		return ""
 	}
 	_, b, _ := strings.Cut(m.Text, "\n")
 	return strings.TrimPrefix(b, "\n")
@@ -137,11 +160,31 @@ func (d *DB) Replied(user, id int64) {
 	d.exec("UPDATE messages SET replied = 1 WHERE message_id = ? AND recipient_id = ?", id, user)
 }
 
+// blocks reports whether the user has blocked a sender, and counts it.
+func (d *DB) blocks(u *User, addr string) (bool, error) {
+	n, err := d.exec("UPDATE blocked_senders SET blocked_count = blocked_count + 1, last_blocked_at = ? WHERE user_id = ? AND LOWER(TRIM(sender_email)) = ?",
+		Now(), u.ID, strings.ToLower(addr))
+	return n > 0, err
+}
+
+// ReceiveNote files a NOTE from the NJE network unless the sender is blocked.
+func (d *DB) ReceiveNote(to *User, origin, subject, text string) (delivered bool, err error) {
+	addr, _, _ := strings.Cut(origin, " ")
+	if blocked, err := d.blocks(to, addr); err != nil || blocked {
+		return false, err
+	}
+	nje, err := d.UserByName(NJEUser)
+	if err != nil {
+		return false, err
+	}
+	text = strings.ReplaceAll("\n"+text, "\n"+njeFrom, "\n> "+njeFrom)[1:]
+	err = d.SendMail(nje, []*User{to}, subject, njeFrom+origin+"\n\n"+text)
+	return err == nil, err
+}
+
 // ReceiveMail files a message from the Internet unless the sender is blocked.
 func (d *DB) ReceiveMail(to *User, addr, subject, cc, content string) (delivered bool, err error) {
-	n, err := d.exec("UPDATE blocked_senders SET blocked_count = blocked_count + 1, last_blocked_at = ? WHERE user_id = ? AND LOWER(TRIM(sender_email)) = ?",
-		Now(), to.ID, strings.ToLower(addr))
-	if err != nil || n > 0 {
+	if blocked, err := d.blocks(to, addr); err != nil || blocked {
 		return false, err
 	}
 	smtp, err := d.UserByName("smtp")
@@ -169,7 +212,7 @@ func (d *DB) DeleteMessage(user, id int64) error {
 // account does not read its mail.
 func (d *DB) dropMail() error {
 	_, err := d.exec(`DELETE FROM messages WHERE recipient_deleted = 1 AND (sender_deleted = 1
-		OR sender_id IN (SELECT user_id FROM users WHERE username IN ('noreply', 'smtp')))`)
+		OR sender_id IN (SELECT user_id FROM users WHERE username IN ('noreply', 'smtp', 'nje')))`)
 	return err
 }
 

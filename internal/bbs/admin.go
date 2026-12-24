@@ -34,6 +34,7 @@ func (s *Session) adminMenu() {
 		{"6", "Users", "Manage user accounts", s.adminUsers}, {"7", "Topics", "Manage topics", s.adminTopics},
 		{"8", "Posts", "Manage posts", s.adminPosts}, {"9", "Files", "Manage shared files", s.adminFiles},
 		{"D", "DB Maint", "Database maintenance", s.adminDatabase}, {"P", "Performance", "DELTAMON performance monitor", s.deltamon},
+		{"N", "NJE", "Manage NJE Lines", s.njeAdmin},
 	}
 	for s.allowed(true) {
 		s.at("admin")
@@ -118,7 +119,7 @@ func (s *Session) adminMenu() {
 			} else if t, ok := s.srv.aiCommand(cmd, s.User()); ok {
 				msg, note = t, true
 			} else if v != "" {
-				msg, note = "Invalid option. Enter 6, 7, 8, 9, D, P, ai on|off [<user>] or ai status", false
+				msg, note = "Invalid option. Enter 6, 7, 8, 9, D, P, N, ai on|off [<user>] or ai status", false
 			}
 		}
 		if s.leave {

@@ -65,6 +65,8 @@ type Config struct {
 	OpenAIKey           string
 	FTPLimit            int
 
+	NJE NJE
+
 	Remotes  []Remote
 	Warnings []string
 }
@@ -77,7 +79,7 @@ func Default() *Config {
 		SSHPort: 2222, FingerPort: 79, SMTPPort: 2525,
 		StartHTTP: true, StartFTP: true, StartProxy: true, PasteTempHTTP: true,
 		DBType: "sqlite3", SQLiteDB: "3270bbs.db",
-		NewUsersSendBan: 14, SMTPDropDimarc: true, FTPLimit: 20,
+		NewUsersSendBan: 14, SMTPDropDimarc: true, FTPLimit: 20, NJE: defaultNJE(),
 	}
 }
 
@@ -286,6 +288,7 @@ func Load(path string) (*Config, error) {
 		c.Warnings = append(c.Warnings, "Cannot verify new users: no SendGrid key in "+base)
 	}
 	c.Remotes = parseRemotes(pairs)
+	c.parseNJE(pairs)
 	return c, nil
 }
 

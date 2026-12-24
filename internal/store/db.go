@@ -362,6 +362,16 @@ func (d *DB) hasColumn(table, column string) bool {
 	return d.count("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", table, column) > 0
 }
 
+// SystemUser makes the account of a system user if it is missing.
+func (d *DB) SystemUser(name string) error {
+	if d.NameTaken(name) {
+		return nil
+	}
+	// "!" is no password hash, so nobody can log on with these names.
+	_, err := d.exec("INSERT INTO users (username, password_hash, email) VALUES (?, '!', ?)", name, name+"@localhost.local")
+	return err
+}
+
 func (d *DB) seed() error {
 	if d.count("SELECT COUNT(*) FROM users") == 0 {
 		id, err := d.CreateUser(NewUser{Name: "admin", Password: "admin", Email: "admin@example.com", Units: "imperial"})
@@ -373,11 +383,7 @@ func (d *DB) seed() error {
 		}
 	}
 	for _, name := range systemUsers {
-		if d.NameTaken(name) {
-			continue
-		}
-		// "!" is no password hash, so nobody can log on with these names.
-		if _, err := d.exec("INSERT INTO users (username, password_hash, email) VALUES (?, '!', ?)", name, name+"@localhost.local"); err != nil {
+		if err := d.SystemUser(name); err != nil {
 			return err
 		}
 	}
