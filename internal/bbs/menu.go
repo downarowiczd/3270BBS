@@ -105,7 +105,6 @@ func (s *Session) commands() []command {
 		{"WHOIS", "User card: WHOIS <user>", false, s.whoisCommand},
 		{"PASTEBIN", "Share a file via the web", false, no(s.pastebin)},
 		{"POLLS", "Vote in the polls", false, no(s.polls)},
-		{"ISPF", "ISPF-style editor", false, no(s.ispf)},
 		{"HELD", "Your held output", false, func(a string) { s.held(a) }},
 		{"CLEAR", "Clear the link clipboard", false, func(string) { s.setClip(""); s.menu.note = "Link clipboard cleared" }},
 		{"COMMANDS", "Show this command list", false, func(string) { s.menu.window = "commands" }},

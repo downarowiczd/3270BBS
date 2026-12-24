@@ -89,6 +89,7 @@ type Input struct {
 	Attr   Attr
 	Hidden bool
 	Mark   *Mark
+	Attrs  []Attr // of single characters; a zero one is that of the field
 }
 
 // Mark highlights the columns From up to but not including To of a field.

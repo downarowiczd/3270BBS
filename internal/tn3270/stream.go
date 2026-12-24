@@ -2,6 +2,7 @@ package tn3270
 
 import (
 	"bytes"
+	"slices"
 
 	"github.com/racingmars/go3270"
 )
@@ -130,9 +131,21 @@ func (p *Panel) layout() (start map[int]*Input, end map[int]bool, inside map[int
 
 func (e encoder) inputText(b *bytes.Buffer, in *Input) {
 	n := 0
+	cur := Attr{}
 	for _, r := range in.Value {
 		if n == in.Len {
 			break
+		}
+		at := Attr{}
+		if n < len(in.Attrs) {
+			at = in.Attrs[n]
+		}
+		if at != cur {
+			if cur = at; at == (Attr{}) {
+				b.Write([]byte{orderSA, 0, 0})
+			} else {
+				e.setAttr(b, at)
+			}
 		}
 		if m := in.Mark; m != nil && m.From < m.To {
 			if n == m.From {
@@ -149,6 +162,9 @@ func (e encoder) inputText(b *bytes.Buffer, in *Input) {
 		n++
 	}
 	if m := in.Mark; m != nil && m.From < n && m.To >= n {
+		b.Write([]byte{orderSA, 0, 0})
+	}
+	if cur != (Attr{}) {
 		b.Write([]byte{orderSA, 0, 0})
 	}
 	for ; n < in.Len; n++ {
@@ -235,7 +251,7 @@ func sameLayout(a, b *Panel) bool {
 	for i, x := range a.Inputs {
 		y := b.Inputs[i]
 		if x.Row != y.Row || x.Col != y.Col || x.Len != y.Len || x.Attr != y.Attr || x.Hidden != y.Hidden ||
-			(x.Mark == nil) != (y.Mark == nil) || x.Mark != nil && *x.Mark != *y.Mark {
+			(x.Mark == nil) != (y.Mark == nil) || x.Mark != nil && *x.Mark != *y.Mark || !slices.Equal(x.Attrs, y.Attrs) {
 			return false
 		}
 	}

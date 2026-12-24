@@ -1,0 +1,97 @@
+ISPF Editor Help - Press F9 to switch back to your file, F3 to close
+
+======================================================================
+                           FUNCTION KEYS
+======================================================================
+
+  F1  = Show help overlay (quick reference)
+  F2  = Open file browser to edit another file
+  F3  = Exit current file (prompts to save if modified)
+  F4  = Open this help in a separate buffer (you are here!)
+  F7  = Scroll up          F8  = Scroll down
+  F9  = Cycle through open files (up to 9 files)
+  F10 = Scroll left        F11 = Scroll right
+  F12 = Save and exit immediately
+
+======================================================================
+                           COMMAND LINE
+======================================================================
+
+Navigation:
+  TOP              - Jump to top of file
+  BOTTOM or BOT    - Jump to bottom of file
+  LOCATE n or L n  - Go to line number n
+
+Display:
+  COLS             - Toggle column ruler on row 2
+  NUMBER ON/OFF    - Toggle line numbers in prefix area
+  HI BASIC         - Enable BASIC syntax highlighting
+  HI ASM           - Enable ASM syntax highlighting
+  HI OFF           - Disable syntax highlighting
+
+Search and Replace:
+  FIND text        - Search for text (highlights all matches)
+  RFIND            - Repeat last find
+  CHANGE old new   - Replace first occurrence
+  CHANGE old new ALL - Replace all occurrences
+
+File Operations:
+  SAVE             - Save current file
+  SAVE filename    - Save as new filename
+  CANCEL           - Exit without saving
+  EDIT             - Open file browser
+  CHECK            - Run BASIC syntax check (creates .list file)
+  PRINT            - Print current buffer to HELD output (SDSF)
+
+Other:
+  RESET            - Clear all exclusions and highlighting
+  UNDO             - Undo last line command action
+
+======================================================================
+                           LINE COMMANDS
+======================================================================
+
+Type these in the 6-character prefix area left of each line.
+
+Delete/Insert:
+  D      - Delete this line
+  Dn     - Delete n lines (e.g., D5)
+  DD     - Block delete (type DD on first and last line)
+  I      - Insert one blank line after
+  In     - Insert n blank lines
+
+Copy/Move:
+  C      - Copy this line       CC = Block copy
+  M      - Move this line       MM = Block move
+  A      - Place After          B  = Place Before
+  O      - Overlay
+
+Repeat:
+  R      - Repeat this line once
+  Rn     - Repeat n times
+  RR     - Block repeat
+
+Case:
+  U or UC - Convert to UPPERCASE
+  L or LC - Convert to lowercase
+
+Shift:
+  )      - Shift right 2 columns    )n = Shift right n
+  (      - Shift left 2 columns     (n = Shift left n
+  ))     - Block shift right        (( = Block shift left
+
+Exclude:
+  X      - Exclude (hide) this line
+  XX     - Block exclude
+
+======================================================================
+                              TIPS
+======================================================================
+
+* Use F9 to quickly switch between this help and your file
+* Line numbers (NUMBER ON) show 000001-999999 format
+* You can type line commands over the line numbers
+* Modified lines show turquoise prefix, cursor line is yellow
+* Block commands: type command on start line, same on end line
+* Maximum 9 files can be open simultaneously
+* CHECK command on .bas files creates a .list with syntax report

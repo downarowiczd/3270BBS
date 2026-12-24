@@ -20,7 +20,8 @@ import (
 )
 
 // Held output is kept in temp, one compressed file for each job. The name
-// holds what the list shows: USER_YYYYMMDD_HHMMSS[_SRC_type|_RCnnnn_type]_Jnnnnn.
+// holds what the list shows: USER_YYYYMMDD_HHMMSS, then _SRC_type for
+// a source, _RCnnnn_type or _SRC_type_RCnnnn for output, and _Jnnnnn.
 
 // heldJob is an entry of the held output queue.
 type heldJob struct {
@@ -34,7 +35,7 @@ type heldJob struct {
 }
 
 var (
-	heldName = regexp.MustCompile(`^(.+)_(\d{8}_\d{6})(?:_(SRC|RC\d+|STD))?(?:_(BAS|ASM|TXT))?_J(\d+)\.prtjob\.gz$`)
+	heldName = regexp.MustCompile(`^(.+)_(\d{8}_\d{6})(?:_(SRC|STD|RC\d+))?(?:_(BASIC|BAS|ASM|TXT))?(?:_RC(\d+))?_J(\d+)\.prtjob\.gz$`)
 	jobLock  sync.Mutex
 )
 
@@ -59,6 +60,9 @@ func hold(user string, d document) (string, error) {
 	case d.Program == "":
 	case d.Kind == "SRC":
 		name += "_SRC_" + d.Program
+		if len(d.Program) == 5 { // the output of a run, not a source
+			name += fmt.Sprintf("_RC%04d", d.RC)
+		}
 	default:
 		name += fmt.Sprintf("_RC%04d_%s", d.RC, d.Program)
 	}
@@ -95,11 +99,14 @@ func (s *Server) heldJobs(user string) []heldJob {
 		}
 		t, _ := time.ParseInLocation("20060102_150405", m[2], time.Local)
 		j := heldJob{path: path, user: m[1], created: t, form: "STD", fcb: "****", rc: "-"}
-		j.number, _ = strconv.Atoi(m[5])
+		j.number, _ = strconv.Atoi(m[6])
 		if m[4] != "" {
-			j.fcb = m[4]
+			j.fcb = m[4][:3]
 		}
-		if m[3] == "SRC" {
+		if m[5] != "" {
+			j.rc = m[5]
+		}
+		if m[3] == "SRC" && m[5] == "" {
 			j.form = "SRC"
 		} else if rc, ok := strings.CutPrefix(m[3], "RC"); ok {
 			j.rc = rc
