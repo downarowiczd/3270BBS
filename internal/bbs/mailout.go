@@ -24,8 +24,13 @@ type letter struct {
 	From, FromName string
 	To, CC         []string
 	Subject, Text  string
-	File           []byte // an attached PDF
-	FileName       string
+	HTML           string
+	Files          []mailFile
+}
+
+type mailFile struct {
+	Name, Type string
+	Data       []byte
 }
 
 // sendGridURL is where outgoing mail is handed over.
@@ -68,8 +73,15 @@ func (s *Server) sendOut(l letter) error {
 		"personalizations": []any{person}, "from": addr{l.From, l.FromName}, "subject": l.Subject,
 		"content": []any{map[string]string{"type": "text/plain", "value": l.Text}},
 	}
-	if l.File != nil {
-		m["attachments"] = []any{map[string]string{"content": base64.StdEncoding.EncodeToString(l.File), "filename": l.FileName, "type": "application/pdf"}}
+	if l.HTML != "" {
+		m["content"] = append(m["content"].([]any), map[string]string{"type": "text/html", "value": l.HTML})
+	}
+	var files []any
+	for _, f := range l.Files {
+		files = append(files, map[string]string{"content": base64.StdEncoding.EncodeToString(f.Data), "filename": f.Name, "type": f.Type})
+	}
+	if files != nil {
+		m["attachments"] = files
 	}
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -194,7 +206,7 @@ func (s *Server) mailDocument(u *store.User, d document) error {
 		return '_'
 	}, d.Title)
 	return s.sendOut(letter{To: []string{u.Email}, Subject: d.Title, Text: "The document you printed on " + s.Cfg().BBSName + " is attached.",
-		File: pdf(d), FileName: tn3270.Cut(name, 40) + ".pdf"})
+		Files: []mailFile{{tn3270.Cut(name, 40) + ".pdf", "application/pdf", pdf(d)}}})
 }
 
 // pdf sets a document in Courier. Color tags become colors; wide listings

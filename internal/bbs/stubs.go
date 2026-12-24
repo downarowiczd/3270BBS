@@ -1,14 +1,11 @@
 package bbs
 
 import (
-	"errors"
-
 	"github.com/downarowiczd/3270BBS/internal/store"
 )
 
 func (s *Session) soon(what string) { s.menu.msg = what + " is not rebuilt yet" }
 
-func (s *Session) smtpMonitor()           { s.soon("SMTP") }
 func (s *Session) doors()                 { s.soon("Doors") }
 func (s *Session) market()                { s.soon("Market") }
 func (s *Session) itemView(i *store.Item) { s.soon("Market") }
@@ -23,15 +20,6 @@ func (s *Session) checkers()              { s.soon("Checkers") }
 func (s *Session) dslist()                { s.soon("DSLIST") }
 func (s *Session) ispf()                  { s.soon("ISPF") }
 
-func (s *Server) openSSH([]int) (func(), error)    { return nil, errors.New("not rebuilt") }
-func (s *Server) openFTP([]int) (func(), error)    { return nil, errors.New("not rebuilt") }
-func (s *Server) openFinger([]int) (func(), error) { return nil, errors.New("not rebuilt") }
-func (s *Server) openSMTP([]int) (func(), error)   { return nil, errors.New("not rebuilt") }
-func (s *Server) ticker(st *Station) string        { return "" }
-
-const (
-	ftpPassive      = 40000
-	ftpPassivePorts = 101
-)
+func (s *Server) ticker(st *Station) string { return "" }
 
 func gameKarma(u *store.User) int { return 0 }

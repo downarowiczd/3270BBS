@@ -161,9 +161,10 @@ func TestDirectMessages(t *testing.T) {
 func TestMail(t *testing.T) {
 	d := open(t)
 	a, b := add(t, d, "jbrooks"), add(t, d, "mmartin")
-	if err := errors.Join(d.SendMail(a, []*User{b}, "Lunch", "At noon?"),
-		d.ReceiveMail(b, "ann@example.com", "News", "", "Hello")); err != nil {
-		t.Fatal(err)
+	err := d.SendMail(a, []*User{b}, "Lunch", "At noon?")
+	ok, err2 := d.ReceiveMail(b, "ann@example.com", "News", "", "Hello")
+	if err := errors.Join(err, err2); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 	in := must[[]Message](t)(d.Messages(b.ID, false, ""))
 	if len(in) != 2 || in[0].External() != "ann@example.com" || in[0].Subject() != "News" || in[0].Body() != "Hello" ||
@@ -176,7 +177,9 @@ func TestMail(t *testing.T) {
 	if l := must[[]Message](t)(d.Messages(a.ID, true, "")); len(l) != 1 {
 		t.Error("deleted by the recipient, but gone for the sender")
 	}
-	if err := errors.Join(d.Block(b.ID, "Ann@example.com", true), d.ReceiveMail(b, "ann@example.com", "News", "", "Hello")); err != nil || d.Unread(b.ID) != 1 {
+	err = d.Block(b.ID, "Ann@example.com", true)
+	ok, err2 = d.ReceiveMail(b, "ann@example.com", "News", "", "Hello")
+	if err := errors.Join(err, err2); err != nil || ok || d.Unread(b.ID) != 1 {
 		t.Error("blocked sender got through", err)
 	}
 }

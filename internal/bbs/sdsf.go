@@ -48,6 +48,7 @@ func (st *Station) lastAct() time.Duration {
 type jobRow struct {
 	name string
 	st   *Station
+	ssh  *shell
 	gone *loginEntry
 	svc  *Service
 }
@@ -58,6 +59,9 @@ func (s *Server) jobs() []jobRow {
 	slices.SortStableFunc(on, func(a, b *Station) int { return cmp.Compare(b.lastInput.Load(), a.lastInput.Load()) })
 	for _, st := range on {
 		out = append(out, jobRow{name: st.User().Name, st: st})
+	}
+	for _, h := range s.Shells() {
+		out = append(out, jobRow{name: h.user.Name, ssh: h})
 	}
 	for _, e := range s.left(time.Hour) {
 		out = append(out, jobRow{name: e.User, gone: &e})
@@ -106,6 +110,12 @@ func (j jobRow) draw(p *Panel, row int, r reading, s *Session) {
 		p.Text(row, 3, white, j.name)
 		put(at, w, where, fmt.Sprintf("%5.1f", r.users[j.name].now), "-"+ago(j.st.lastAct()), j.st.Started.In(s.User().Location()).Format("15:04:05"),
 			fmt.Sprintf("%3d", posts), fmt.Sprintf("%3d", topics), fmt.Sprintf("%2d", slots), fmt.Sprintf("%4d", n), j.st.term.Model())
+	case j.ssh != nil:
+		posts, topics, n := s.srv.counts(j.name)
+		w := []Color{white, white, white, white, white, white, white, white}
+		p.Text(row, 3, white, j.name+"@")
+		put(at, w, "SSH", "  0.0", "-"+ago(time.Since(time.Unix(j.ssh.last.Load(), 0))), j.ssh.started.In(s.User().Location()).Format("15:04:05"),
+			fmt.Sprintf("%3d", posts), fmt.Sprintf("%3d", topics), " 1", fmt.Sprintf("%4d", n))
 	case j.gone != nil:
 		posts, topics, n := s.srv.counts(j.name)
 		b := []Color{blue, blue, blue, blue, blue, blue, blue, blue}
@@ -161,7 +171,7 @@ func (s *Session) sdsf() {
 		for i := 0; i < size && top+i < len(jobs); i++ {
 			j := jobs[top+i]
 			j.draw(p, 3+i, r, s)
-			if admin && (j.st != nil || j.gone != nil || j.svc != nil && j.svc.Ports != nil) {
+			if admin && (j.st != nil || j.ssh != nil || j.gone != nil || j.svc != nil && j.svc.Ports != nil) {
 				p.Field("s"+strconv.Itoa(i), 3+i, 1, 1, "", turquoise)
 			}
 			rows = append(rows, j)

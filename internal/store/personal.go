@@ -138,21 +138,22 @@ func (d *DB) Replied(user, id int64) {
 }
 
 // ReceiveMail files a message from the Internet unless the sender is blocked.
-func (d *DB) ReceiveMail(to *User, addr, subject, cc, content string) error {
+func (d *DB) ReceiveMail(to *User, addr, subject, cc, content string) (delivered bool, err error) {
 	n, err := d.exec("UPDATE blocked_senders SET blocked_count = blocked_count + 1, last_blocked_at = ? WHERE user_id = ? AND LOWER(TRIM(sender_email)) = ?",
 		Now(), to.ID, strings.ToLower(addr))
 	if err != nil || n > 0 {
-		return err
+		return false, err
 	}
 	smtp, err := d.UserByName("smtp")
 	if err != nil {
-		return err
+		return false, err
 	}
 	text := "From: " + addr + "\nSubject: " + subject + "\n"
 	if cc != "" {
 		text += "CC: " + cc + "\n"
 	}
-	return d.SendMail(smtp, []*User{to}, "", text+"\n"+content)
+	err = d.SendMail(smtp, []*User{to}, "", text+"\n"+content)
+	return err == nil, err
 }
 
 // DeleteMessage removes a message from the user's own folder.

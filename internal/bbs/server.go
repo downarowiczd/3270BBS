@@ -40,6 +40,8 @@ type Server struct {
 
 	mu       sync.Mutex
 	stations map[*Station]bool
+	shells   map[*shell]bool
+	mails    mailLog
 	peak     int
 	motd     string
 
@@ -197,7 +199,7 @@ func (v *Service) used() { v.Last.Store(time.Now().Unix()) }
 
 // New prepares a BBS on an open database.
 func New(c *config.Config, db *store.DB, l *Syslog) *Server {
-	s := &Server{DB: db, Started: time.Now(), stations: map[*Station]bool{}, motd: c.MOTD, Log: l,
+	s := &Server{DB: db, Started: time.Now(), stations: map[*Station]bool{}, shells: map[*shell]bool{}, motd: c.MOTD, Log: l,
 		Wall: loadFirewall("3270bbs.banned.ip"), Chat: newChatRoom(), logins: &loginLog{}, screens: &screenTimes{}, exit: make(chan int, 1)}
 	s.cfg.Store(c)
 	s.pastes, s.web = newPasteDesk(s), newWebState()
@@ -287,6 +289,9 @@ func (s *Server) Broadcast(text string) {
 		if st.User() != nil {
 			st.Notify(text)
 		}
+	}
+	for _, h := range s.Shells() {
+		h.raw("\n" + color("1;31", "*** "+text+" ***") + "\n")
 	}
 }
 

@@ -111,6 +111,7 @@ func (s *Session) commands() []command {
 		{"COMMANDS", "Show this command list", false, func(string) { s.menu.window = "commands" }},
 		{"LOG", "System log", true, no(s.logScreen)},
 		{"FIREWALL", "Firewall administration", true, no(s.firewallScreen)},
+		{"SMTPMON", "SMTP performance monitor", true, no(s.smtpMonitor)},
 	}
 }
 
