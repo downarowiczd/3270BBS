@@ -36,6 +36,7 @@ type seat struct {
 	typed   time.Time
 	last    time.Time // when the user last said something
 	signal  *store.User
+	notice  string // a message of @ai
 }
 
 func newChatRoom() *ChatRoom {
@@ -123,9 +124,44 @@ func (c *ChatRoom) history(db *store.DB, room string) []store.ChatLine {
 
 // say adds a line to a room.
 func (c *ChatRoom) say(db *store.DB, room string, u *store.User, text string) (store.ChatLine, error) {
+	return c.post(db, room, u, text, nil)
+}
+
+// refresh repaints the screens in a room.
+func (c *ChatRoom) refresh(room string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.wakeRoom(room)
+}
+
+// tell shows a message to one user in a room.
+func (c *ChatRoom) tell(t *seat, msg string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t.notice = msg
+	select {
+	case t.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *ChatRoom) takeNotice(t *seat) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	msg := t.notice
+	t.notice = ""
+	return msg
+}
+
+// post is say with a function that gets the number of the line before anybody
+// sees it.
+func (c *ChatRoom) post(db *store.DB, room string, u *store.User, text string, known func(id int64)) (store.ChatLine, error) {
 	l, err := db.AddChat(room, u, text)
 	if err != nil {
 		return l, err
+	}
+	if known != nil {
+		known(l.ID)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -233,6 +269,7 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 		marks      []int
 		mine       store.ChatLine // the last line written here
 		revising   bool
+		withAI     = room == store.Global
 		lastTyped  string
 		unread     = db.Unread(u.ID)
 		checked    = time.Now()
@@ -250,13 +287,7 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 		}
 		var all []shown
 		for _, l := range h {
-			color := chatColors[l.UserID%int64(len(chatColors))]
-			if dm != nil {
-				color = white
-				if l.UserID == dm.FromID {
-					color = green
-				}
-			}
+			color := lineColor(l, dm)
 			for i, x := range markup(l.Content, 63, color) {
 				all = append(all, shown{l, i == 0, x})
 			}
@@ -290,7 +321,11 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 				head += ": " + t
 			}
 		}
-		p.Text(0, 1, yellow, state).Text(0, col, blue, head).Text(0, 59, turquoise, s.now().Format("15:04:05"))
+		p.Text(0, 1, yellow, state).Text(0, col, blue, head)
+		if withAI {
+			p.Text(0, 46, white, s.srv.ai.heading())
+		}
+		p.Text(0, 59, turquoise, s.now().Format("15:04:05"))
 		if time.Since(checked) > 10*time.Second {
 			checked = time.Now()
 			if n := db.Unread(u.ID); n > unread {
@@ -305,20 +340,25 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 		for i, x := range all[first:end] {
 			row := p.Rows - 4 - (end - first) + i
 			if x.head {
-				color := chatColors[x.line.UserID%int64(len(chatColors))]
-				if dm != nil {
-					color = white
-					if x.line.UserID == dm.FromID {
-						color = green
-					}
+				if dm == nil && s.srv.ai.startsAnswer(x.line.ID) {
+					p.Text(row, 1, turquoise, ">>>>", reverse)
+				} else {
+					p.Text(row, 1, white, s.local(x.line.Created).Format("15:04"))
 				}
-				p.Text(row, 1, white, s.local(x.line.Created).Format("15:04")).Text(row, 7, color, tn3270.Cut(x.line.Author, 8))
+				p.Text(row, 7, lineColor(x.line, dm), tn3270.Cut(x.line.Author, 8))
 			}
 			spans(p, row, 16, x.text)
 		}
 		p.Text(-3, 1, green, tn3270.Fit(u.Name, 8)+" ====>")
 		input(p, "line", -3, 16, 62, text, inputColor)
-		p.Text(-2, 1, red, msg)
+		if t := c.takeNotice(me); t != "" {
+			msg = t
+		}
+		if msg == noCredits {
+			p.Text(-2, 1, red, msg, reverse)
+		} else {
+			p.Text(-2, 1, red, msg)
+		}
 		for _, m := range marks {
 			p.Text(-2, 16+m, red, "%")
 		}
@@ -332,7 +372,7 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 		var picked []chatter
 		switch window {
 		case "help":
-			chatHelp(p, dm != nil)
+			chatHelp(p, withAI && s.srv.ai.reason() == "")
 		case "online":
 			picked = s.onlineWindow(p, room, search)
 		}
@@ -416,12 +456,25 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 				c.wakeRoom(room)
 				c.mu.Unlock()
 			default:
+				if withAI {
+					if t, ok := s.srv.aiCommand(v, u); ok {
+						msg = t
+						break
+					}
+					if _, ok := question(v); ok && s.srv.ai.isBlocked(u.ID) {
+						msg = noCredits
+						break
+					}
+				}
 				l, err := c.say(db, room, u, v)
 				if err != nil {
 					msg, text = failed(err), v
 					break
 				}
 				mine, scroll = l, 0
+				if withAI {
+					msg = s.srv.ask(v, u, func(t string) { c.tell(me, t) })
+				}
 			}
 		case tn3270.F1:
 			if dm != nil {
@@ -430,6 +483,9 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 				window = "help"
 			}
 		case tn3270.F2:
+			if withAI {
+				text = s.srv.correctChat(text, 62)
+			}
 			if marks = unknownWords(text); len(marks) > 0 {
 				inputColor = yellow
 			} else {
@@ -457,7 +513,7 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 				msg = "You can recall a line for 15 seconds only"
 			} else {
 				text, revising = mine.Content, true
-				msg = "Change the line and press ENTER; an empty line deletes it"
+				msg = "Editing last message (F9 recalled)"
 			}
 		case tn3270.F10, tn3270.F20:
 			if dm == nil && r.Key == tn3270.F10 {
@@ -492,6 +548,20 @@ func (s *Session) talk(room string, dm *store.Conversation, line int64) {
 			msg = fmt.Sprintf("%s: unknown key", keyName(r.Key))
 		}
 	}
+}
+
+// lineColor is the color of a user in a chat. In a private conversation it
+// tells the two users apart.
+func lineColor(l store.ChatLine, dm *store.Conversation) Color {
+	switch {
+	case dm != nil && l.UserID == dm.FromID:
+		return green
+	case dm != nil:
+		return white
+	case l.Author == botName:
+		return turquoise
+	}
+	return chatColors[l.UserID%int64(len(chatColors))]
 }
 
 func keyName(k tn3270.AID) string { return strings.Replace(tn3270.KeyName(k), "F", "PF", 1) }
@@ -537,7 +607,17 @@ func (s *Session) onlineWindow(p *Panel, room, search string) []chatter {
 	return l
 }
 
-func chatHelp(p *Panel, dm bool) {
+func chatHelp(p *Panel, bot bool) {
+	if bot {
+		popup(p, 5, 3, 74, green, "|YFunction Key Help", "", "F1   - Display this help screen", "F2   - Spell check, with AI correction",
+			"F3   - Exit chat and return to main menu", "F4   - Complete username by typing first few unique characters",
+			"F5   - Cursor on any username, press F5 for their About Me page", "F7/8 - Scroll up / down through chat history",
+			"F9   - Recall your last sent message within 15 seconds to edit it", "F10  - Who is online, latest chat post first, with search",
+			"F13  - Cursor on a username: invite them to Direct Messages", "F20  - Take screenshot of current chat screen to held output",
+			"F22  - Chat line: follow or copy a bbs:// link. Input line: paste", "F23  - Virtual Sessions list, F24 = Next Virtual Session",
+			"@ai  - Start a line with @ai and a question to ask AI-bot", "|YPress Enter to close")
+		return
+	}
 	popup(p, 3, 3, 74, green, "|YFunction Key Help", "", "F1   - Display this help screen", "F2   - Spell check your message before sending",
 		"F3   - Exit chat and return to main menu", "F4   - Complete username by typing first few unique characters",
 		"F5   - Cursor on any username, press F5 for their About Me page", "F7   - Scroll up through chat history", "F8   - Scroll down through chat history",

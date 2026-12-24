@@ -111,6 +111,9 @@ type Panel struct {
 	// Attention hands PA2 and PA3 to the program, which otherwise redraw the
 	// screen.
 	Attention bool
+	// Busy leaves the keyboard locked: the program works, and another panel
+	// follows.
+	Busy bool
 }
 
 // NewPanel returns an empty panel.

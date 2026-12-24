@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,6 +42,7 @@ type contentEditor struct {
 	marking  bool // one end has been set
 	selected bool
 	size     int // text lines on the screen
+	undo     *undo
 }
 
 // edit runs the content editor over text. When the user saves, save gets the
@@ -221,7 +223,8 @@ func (e *contentEditor) panel() *Panel {
 }
 
 func (e *contentEditor) help(p *Panel) {
-	popup(p, 2, 1, 78, yellow,
+	bot := e.s.srv.ai.careful
+	lines := []string{
 		"|Y F1  = Show this help                 F12 = Save and exit",
 		"|Y F2  = Spell checker                  F13 = Center box to next empty row",
 		"|Y F3  = Abandon edit session           F14 = Go to first line of text",
@@ -233,12 +236,18 @@ func (e *contentEditor) help(p *Panel) {
 		"|Y F9  = Select text (press twice)      F21 = Insert SIGNATURE note",
 		"|Y F10 = Center current line            F22 = Paste copied bbs:// link",
 		"|Y F11 = Make centered box",
-		"",
 		"|Y Commands (on the Command: line):",
 		"|Y SAVE      Save and exit              FIND text Find the text",
 		"|Y CANCEL    Exit without saving        RFIND     Find next occurrence",
-		"|Y TOP       Go to the first line       BOTTOM    Go to the last line")
-	p.Text(19, 1, yellow, "└── Crsr: L4=cursor line  W=words L=lines P=paragraphs  *=changed ───────────┘")
+		"|Y TOP       Go to the first line       BOTTOM    Go to the last line",
+	}
+	if bot {
+		lines = append(lines, "|Y IMPROVE   AI grammar/style fix       UNDO      Undo last AI change", "|Y TRANSLATE Foreign text to English")
+	} else {
+		lines = slices.Insert(lines, 11, "")
+	}
+	popup(p, 2, 1, 78, yellow, lines...)
+	p.Text(2+len(lines)+1, 1, yellow, "└── Crsr: L4=cursor line  W=words L=lines P=paragraphs  *=changed ───────────┘")
 }
 
 func (e *contentEditor) command(c string) (save, cancel bool) {
@@ -264,8 +273,12 @@ func (e *contentEditor) command(c string) (save, cancel bool) {
 		e.search(spot{0, -1})
 	case "RFIND":
 		e.search(e.at)
-	case "IMPROVE", "TRANSLATE", "UNDO":
-		e.msg = strings.ToUpper(word) + " is not available: AI support is not configured"
+	case "IMPROVE":
+		e.rewrite(improve)
+	case "TRANSLATE":
+		e.rewrite(translate)
+	case "UNDO":
+		e.msg = e.takeBack()
 	default:
 		e.msg = "Unknown command: " + tn3270.Cut(word, 30)
 	}
@@ -409,10 +422,19 @@ func (e *contentEditor) replace(at, n int, with ...string) {
 	at = min(at, len(e.lines))
 	n = min(n, len(e.lines)-at)
 	e.lines = append(append(append([]string(nil), e.lines[:at]...), with...), e.lines[at+n:]...)
+	d := len(with) - n
+	if u := e.undo; u != nil && u.part && d != 0 {
+		switch {
+		case at < u.from.line || at == u.from.line && n == 0:
+			u.from.line += d
+			u.to.line += d
+		case at <= u.to.line:
+			u.to.line = max(u.from.line, u.to.line+d)
+		}
+	}
 	if !e.selected && !e.marking {
 		return
 	}
-	d := len(with) - n
 	if e.selected && n > 0 && len(with) == 0 && e.from.line == at && e.to.line == at {
 		e.selected = false
 		return
@@ -510,7 +532,10 @@ func (e *contentEditor) selection(n int) (from, to int, ok bool) {
 	return from, max(from, to), true
 }
 
+// spell is F2: the correction by a language model, if there is one, and the
+// check with the dictionary.
 func (e *contentEditor) spell() {
+	corrected := e.correct()
 	first, last, where := e.top, min(e.top+e.size, len(e.lines)), ""
 	if e.selected {
 		first, last, where = e.from.line, min(e.to.line+1, len(e.lines)), " in the selection"
@@ -529,13 +554,13 @@ func (e *contentEditor) spell() {
 			e.doubt[n] = true
 		}
 	}
-	switch bad {
-	case 0:
+	switch {
+	case corrected != "":
+		e.msg = corrected
+	case bad == 0:
 		e.msg = "No spelling errors" + where
-	case 1:
-		e.msg = "Found 1 misspelled word" + where
 	default:
-		e.msg = fmt.Sprintf("Found %d misspelled words%s", bad, where)
+		e.msg = fmt.Sprintf(" Found %d misspelled words%s", bad, where)
 	}
 }
 

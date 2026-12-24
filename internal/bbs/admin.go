@@ -29,7 +29,7 @@ func (s *Session) allowed(admin bool) bool {
 
 // adminMenu shows the Admin Tasks screen.
 func (s *Session) adminMenu() {
-	msg := ""
+	msg, note := "", false
 	opts := []option{
 		{"6", "Users", "Manage user accounts", s.adminUsers}, {"7", "Topics", "Manage topics", s.adminTopics},
 		{"8", "Posts", "Manage posts", s.adminPosts}, {"9", "Files", "Manage shared files", s.adminFiles},
@@ -63,12 +63,36 @@ func (s *Session) adminMenu() {
 			{"Posts", strconv.Itoa(c["posts"])}, {"Notes", strconv.Itoa(c["notes"])}, {"Logons/24h", strconv.Itoa(db.LogonsSince(0, store.Now()-86400))},
 			{"Chat lines", strconv.Itoa(db.ChatLines(false))}, {"DM lines", strconv.Itoa(db.ChatLines(true))}, {"Last sign-on", last}, {"Last deleted", gone}} {
 			col := 1 + i%2*39
-			p.Text(13+i/2, col, green, x[0]).Text(13+i/2, col+14, white, x[1])
+			row := 13 + i/2
+			if row > 16 {
+				row++ // below the requests to the language models
+			}
+			p.Text(row, col, green, x[0]).Text(row, col+14, white, x[1])
 		}
-		p.Text(-3, 1, red, msg)
+		p.Text(17, 1, green, "AI requests").Text(17, 15, white, strconv.FormatInt(s.srv.ai.requests(), 10))
+		p.Text(17, 16+len(strconv.FormatInt(s.srv.ai.requests(), 10)), blue, "(since IPL)")
+		p.Text(19, 1, green, "@ai chat").Text(20, 1, green, "@ai off for")
+		state := ""
+		if t := s.srv.ai.reason(); t != "" {
+			p.Text(19, 15, red, "unavailable ("+t+")")
+		} else {
+			if state = "ON"; s.srv.ai.off.Load() {
+				state = "OFF"
+				p.Text(19, 19, yellow, "disabled by admin")
+			} else {
+				p.Text(19, 19, green, "enabled")
+			}
+			input(p, "bot", 19, 15, 3, state, turquoise)
+		}
+		p.Text(20, 15, white, someNames(s.srv.ai.names(), 62))
+		if note {
+			p.Text(-3, 1, turquoise, msg)
+		} else {
+			p.Text(-3, 1, red, msg)
+		}
 		keys(p, turquoise, "F1=Help  F3=Main Menu")
 		r := s.Show(p.CursorTo("cmd"))
-		msg = ""
+		msg, note = "", false
 		switch r.Key {
 		case tn3270.F1:
 			s.help()
@@ -77,16 +101,49 @@ func (s *Session) adminMenu() {
 		case tn3270.KeyEnter:
 			v := strings.ToUpper(field(r, "cmd"))
 			i := slices.IndexFunc(opts, func(o option) bool { return o.key == v })
+			cmd := field(r, "cmd")
+			if cmd != "" && cmd[0] != '/' {
+				cmd = "/" + cmd
+			}
+			if want := strings.ToUpper(field(r, "bot")); want != "" && want != state {
+				if want != "ON" && want != "OFF" {
+					msg = "Enter ON or OFF"
+					break
+				}
+				msg = s.srv.switchAI(want == "ON", s.User())
+				note = true
+			}
 			if i >= 0 {
 				opts[i].run()
+			} else if t, ok := s.srv.aiCommand(cmd, s.User()); ok {
+				msg, note = t, true
 			} else if v != "" {
-				msg = "Invalid option. Enter 6, 7, 8, 9, D or P"
+				msg, note = "Invalid option. Enter 6, 7, 8, 9, D, P, ai on|off [<user>] or ai status", false
 			}
 		}
 		if s.leave {
 			return
 		}
 	}
+}
+
+// someNames lists names as far as they fit in w columns.
+func someNames(l []string, w int) string {
+	if len(l) == 0 {
+		return "nobody"
+	}
+	out := ""
+	for i, n := range l {
+		if i > 0 {
+			n = ", " + n
+		}
+		more := fmt.Sprintf(" +%d more", len(l)-i)
+		if room := w - len(out) - len(n); room < 0 || i < len(l)-1 && room < len(more) {
+			return out + more
+		}
+		out += n
+	}
+	return out
 }
 
 // pageHead writes the heading that the management lists share.

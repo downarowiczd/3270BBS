@@ -62,6 +62,7 @@ type Config struct {
 
 	RequiredConferences []string
 	NewsAPIKey          string
+	OpenAIKey           string
 	FTPLimit            int
 
 	Remotes  []Remote
@@ -152,6 +153,7 @@ func Load(path string) (*Config, error) {
 		"motd": &c.MOTD, "dns_name": &c.DNSName, "tlscert": &c.TLSCert, "tlskey": &c.TLSKey,
 		"db_host": &c.DBHost, "db_user": &c.DBUser, "db_password": &c.DBPassword, "db_name": &c.DBName,
 		"sendgrid_api_key": &c.SendGridKey, "smtp_domain": &c.SMTPDomain, "newsapikey": &c.NewsAPIKey,
+		"openai_api_key": &c.OpenAIKey,
 	}
 	yes := map[string]*bool{
 		"start_tls": &c.StartTLS, "start_httpd": &c.StartHTTP, "start_ftpd": &c.StartFTP,

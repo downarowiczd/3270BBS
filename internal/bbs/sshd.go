@@ -423,6 +423,9 @@ func (h *shell) chat() error {
 				return
 			case <-seat.wake:
 				h.chatScreen()
+				if t := room.takeNotice(seat); t != "" {
+					h.print("%s", color("31", t+"\n"))
+				}
 			}
 		}
 	}()
@@ -432,12 +435,29 @@ func (h *shell) chat() error {
 			return err
 		}
 		l = strings.TrimSpace(l)
+		if t, ok := h.srv.aiCommand(l, h.user); ok {
+			h.print("%s", color("36", t+"\n"))
+			time.Sleep(2 * time.Second)
+			l = ""
+		}
+		asks := false
+		if _, ok := question(l); ok {
+			if h.srv.ai.isBlocked(h.user.ID) {
+				h.print("%s", color("31", noCredits+"\n"))
+				time.Sleep(2 * time.Second)
+				l = ""
+			}
+			asks = l != ""
+		}
 		switch {
 		case l == "":
 		case l == "/quit" || l == "/exit":
 			return nil
 		case l == "/help":
 			h.print("%s", color("1;33", "Available commands:\n/help    - Show this help\n/quit    - Exit chat\n/users   - Show online users\n/refresh - Refresh chat display\n/sdsf    - Show system activity (read-only)\n"))
+			if h.srv.ai.reason() == "" {
+				h.print("%s", color("1;33", "@ai <question> - Ask AI-bot\n"))
+			}
 			time.Sleep(3 * time.Second)
 		case l == "/users":
 			h.print("%s", color("1;36", "Online users:\n"))
@@ -460,13 +480,20 @@ func (h *shell) chat() error {
 			h.print("%s", color("31", fmt.Sprintf("Unknown command: %s. Type /help for available commands.\n", l)))
 			time.Sleep(time.Second)
 		default:
+			whole := l
 			for l != "" {
 				part := tn3270.Cut(l, 240)
 				l = strings.TrimPrefix(l, part)
 				if _, err := room.say(h.srv.DB, store.Global, h.user, part); err != nil {
 					h.print("%s", color("31", failed(err)+"\n"))
 					time.Sleep(time.Second)
+					asks = false
 					break
+				}
+			}
+			if asks {
+				if t := h.srv.ask(whole, h.user, func(t string) { room.tell(seat, t) }); t != "" {
+					room.tell(seat, t)
 				}
 			}
 			continue // the room wakes everybody in it, this user too
@@ -486,7 +513,16 @@ func (h *shell) chatScreen() {
 		}
 	}
 	var lines []string
+	var talk []store.ChatLine
 	for _, l := range h.srv.Chat.history(h.srv.DB, store.Global) {
+		// The lines of one answer of @ai are a paragraph here.
+		if n := len(talk); n > 0 && l.Author == botName && talk[n-1].Author == botName && !h.srv.ai.startsAnswer(l.ID) {
+			talk[n-1].Content += " " + l.Content
+			continue
+		}
+		talk = append(talk, l)
+	}
+	for _, l := range talk {
 		name := l.Author
 		if on[l.UserID] {
 			name += "@"

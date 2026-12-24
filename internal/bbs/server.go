@@ -58,6 +58,7 @@ type Server struct {
 	chess    *chessRoom
 	outbound outbound // connections of users to other computers
 	market   market.Service
+	ai       *assistant
 
 	pastesNew bool // the directory of the shared files was made just now
 
@@ -245,6 +246,7 @@ func (s *Server) Run() (int, error) {
 	for _, name := range c.RequiredConferences {
 		s.requireConference(name)
 	}
+	s.startAI()
 	if err := s.Service("TN3270D").Start(); err != nil {
 		return 1, err
 	}

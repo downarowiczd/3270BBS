@@ -183,6 +183,9 @@ func (e encoder) full(p *Panel) []byte {
 	if p.Alarm {
 		wcc = 0xc7
 	}
+	if p.Busy {
+		wcc &^= 2 // do not restore the keyboard
+	}
 	b.Write([]byte{cmd, wcc})
 	start, end, _ := p.layout()
 	cur := Attr{}
@@ -265,6 +268,9 @@ func (e encoder) update(prev, p *Panel, inputs bool) []byte {
 	wcc := byte(0xc2)
 	if p.Alarm {
 		wcc = 0xc6
+	}
+	if p.Busy {
+		wcc &^= 2 // do not restore the keyboard
 	}
 	b.Write([]byte{cmdWrite, wcc})
 	start, end, inside := p.layout()
