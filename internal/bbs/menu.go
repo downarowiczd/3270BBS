@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/downarowiczd/3270BBS/internal/market"
 	"github.com/downarowiczd/3270BBS/internal/store"
 	"github.com/downarowiczd/3270BBS/internal/tn3270"
 )
@@ -21,12 +22,13 @@ type option struct {
 
 // menuState is what the menus of a session remember.
 type menuState struct {
-	months int    // the calendar shown, relative to the current month
-	msg    string // red line
-	note   string // green line
-	fill   string // text for the command field
-	window string // overlay: "", "commands", "sessions" or "system"
-	scheme int    // colors
+	months int           // the calendar shown, relative to the current month
+	msg    string        // red line
+	note   string        // green line
+	fill   string        // text for the command field
+	quote  *market.Quote // for the window of STOCK
+	window string        // overlay: "", "commands", "sessions" or "system"
+	scheme int           // colors
 	news   []store.News
 	invite bool // the list of invites has been looked through
 	shown  map[string]bool
@@ -64,6 +66,8 @@ func (s *Session) extendedOptions() []option {
 		{"7", "Marketplace", "Buy and sell items", s.market},
 		{"G", "Games", "Fun 3270 Games", s.gamesMenu},
 		{"P", "DELTAMON", "Performance monitor", s.deltamon},
+		{"F", "Forex", "Real time forex exchange prices", s.forex},
+		{"Q", "Stock Quotron", "View financial markets data", s.quotron},
 		{"O", "MVS Console", "Operator Console", s.console},
 		{"B", "BASIC", "Program in BASIC", s.basic},
 		{"A", "Assembler", "S/360 assembly learning environment", s.assembler},
@@ -100,11 +104,13 @@ func (s *Session) commands() []command {
 		{"CHECKERS", "Checkers game", false, no(s.checkers)},
 		{"CHESS", "Chess game", false, no(s.chess)},
 		{"CONSOLE", "MVS operator console", false, no(s.console)},
+		{"NEWS", "News headlines", false, no(s.newsCommand)},
 		{"DBMON", "DB transaction monitor", false, no(s.dbmon)},
 		{"DSLIST", "Data set list utility", false, no(s.dslist)},
 		{"LASTPOST", "Latest post; -n = nth last", false, s.lastPost},
 		{"MAIL", "Mail: MAIL <user|address>", false, s.mailCommand},
 		{"WHOIS", "User card: WHOIS <user>", false, s.whoisCommand},
+		{"STOCK", "Stock quote: STOCK <sym>", false, s.stockCommand},
 		{"PASTEBIN", "Share a file via the web", false, no(s.pastebin)},
 		{"POLLS", "Vote in the polls", false, no(s.polls)},
 		{"HELD", "Your held output", false, func(a string) { s.held(a) }},
@@ -153,7 +159,7 @@ func (s *Session) menuScreen(extended bool) bool {
 	p := s.menuPanel(extended, invite)
 	fill := m.fill
 	m.msg, m.note, m.fill = "", "", ""
-	r, tick := s.ShowFor(p, 20*time.Second, s.wake())
+	r, tick := s.showMenu(p, 20*time.Second, !extended && invite == nil && !s.welcome && m.window == "" && len(m.news) == 0)
 	if tick {
 		m.fill = fill
 		return false
@@ -181,7 +187,7 @@ func (s *Session) menuScreen(extended bool) bool {
 	}
 	window := m.window
 	m.window = ""
-	if window != "" && r.Key != tn3270.KeyEnter {
+	if window == "stock" || window != "" && r.Key != tn3270.KeyEnter {
 		return false
 	}
 	switch r.Key {
@@ -362,6 +368,8 @@ func (s *Session) menuPanel(extended bool, invite *store.Conversation) *Panel {
 		s.commandsWindow(p, extended)
 	case m.window == "sessions":
 		s.sessionsWindow(p)
+	case m.window == "stock":
+		stockWindow(p, m.quote)
 	case m.window == "system":
 		up := time.Since(s.srv.Started)
 		popup(p, 6, 18, 52, turquoise, "|YSystem Information", "", "  Major Version . . : "+Version, "  Minor Version . . : "+Version,

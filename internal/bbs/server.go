@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/downarowiczd/3270BBS/internal/config"
+	"github.com/downarowiczd/3270BBS/internal/market"
 	"github.com/downarowiczd/3270BBS/internal/store"
 	"github.com/downarowiczd/3270BBS/internal/tn3270"
 )
@@ -56,6 +57,7 @@ type Server struct {
 	web      *webState
 	chess    *chessRoom
 	outbound outbound // connections of users to other computers
+	market   market.Service
 
 	pastesNew bool // the directory of the shared files was made just now
 

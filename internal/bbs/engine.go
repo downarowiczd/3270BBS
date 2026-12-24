@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/downarowiczd/3270BBS/internal/market"
 	"github.com/downarowiczd/3270BBS/internal/store"
 	"github.com/downarowiczd/3270BBS/internal/tn3270"
 )
@@ -49,7 +50,11 @@ type Station struct {
 	inputs    atomic.Int64
 	busy      atomic.Int64 // microseconds spent on answers, for the monitors
 	asleep    atomic.Bool
-	away      atomic.Bool // the terminal is connected with another host
+
+	tickerQuotes atomic.Pointer[map[string]market.Quote]
+	tickerBusy   atomic.Bool
+	tickerRetry  atomic.Int64 // not before this time, after a failure
+	away         atomic.Bool  // the terminal is connected with another host
 
 	req     chan request
 	kick    chan func() // work for run, such as a switch to another slot
@@ -58,8 +63,10 @@ type Station struct {
 
 	// overlay belongs to run: a panel over all slots that handles its own keys.
 	overlay *overlay
-	matrix  *matrix // the screen saver
-	queued  []byte  // a key that arrived while the slot prepared a refresh
+	matrix  *matrix    // the screen saver
+	floats  []floating // its texts
+	dash    *dashboard // the administrator's screen saver, while it runs
+	queued  []byte     // a key that arrived while the slot prepared a refresh
 }
 
 type overlay struct {
@@ -279,6 +286,10 @@ func (st *Station) run() {
 		var tick <-chan time.Time
 		var wake <-chan struct{}
 		var timer *time.Timer
+		var frame <-chan time.Time
+		if st.asleep.Load() {
+			frame = time.After(saverStep)
+		}
 		if s != nil && s.pending != nil && !st.asleep.Load() && st.overlay == nil {
 			if s.pending.every > 0 {
 				timer = time.NewTimer(time.Until(s.pending.until))
@@ -300,6 +311,8 @@ func (st *Station) run() {
 			st.input(rec)
 		case <-tick:
 			s.answer(reply{tick: true})
+		case <-frame:
+			st.term.Paint(st.srv.saverPanel(st))
 		case <-wake:
 			s.answer(reply{tick: true})
 		case <-idle.C:
@@ -448,7 +461,6 @@ func (st *Station) idle() {
 		return
 	}
 	if st.asleep.Load() {
-		st.term.Paint(st.srv.saverPanel(st))
 		return
 	}
 	p := st.Prefs()
@@ -458,6 +470,10 @@ func (st *Station) idle() {
 	s := st.current()
 	if s == nil || s.pending == nil || s.pending.panel == nil || s.saver {
 		return
+	}
+	st.dash = nil
+	if u.Admin.On() && (s.At() == "main_menu" || s.At() == "extended_menu") {
+		st.dash = &dashboard{}
 	}
 	if !st.asleep.Swap(true) {
 		// Ask for what has been typed; the answer comes as the next record and
@@ -539,6 +555,9 @@ func (st *Station) local(t store.Time) time.Time {
 	return t.In(time.UTC)
 }
 
+// local2 converts any time to the user's time zone.
+func (st *Station) local2(t time.Time) time.Time { return st.local(store.Time(t.Unix())) }
+
 // now is the time of day at the user's place.
 func (st *Station) now() time.Time { return st.local(store.Now()) }
 
@@ -555,7 +574,7 @@ func (st *Station) clock(t time.Time) string {
 	if u := st.User(); u != nil && u.Units == "metric" {
 		return t.Format("15:04")
 	}
-	return strings.TrimSuffix(t.Format("03:04pm"), "m")
+	return strings.TrimSuffix(t.Format("3:04pm"), "m")
 }
 
 func plural(n int, what string) string {

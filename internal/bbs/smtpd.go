@@ -3,12 +3,14 @@ package bbs
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/mail"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -124,12 +126,49 @@ func (s *Server) openSMTP(ports []int) (func(), error) {
 	v := s.Service("SMTPD")
 	return s.serve(v, l, 3, func(c net.Conn) {
 		m := &smtpSession{srv: s, svc: v, conn: c, ip: hostOf(c.RemoteAddr()), domain: domain}
+		if spamhausListed(m.ip) {
+			log.Printf("SMTP blocked Spamhaus-listed IP: %s", m.ip)
+			s.mails.add("spamhaus", m.ip, "", "SPAMHAUS", "blocked")
+			m.say("554 5.7.1 Service unavailable; client host [" + m.ip + "] blocked using zen.spamhaus.org")
+			return
+		}
 		if ip := s.mails.enter(c); ip != "" {
 			s.mails.add("forced", ip, "", "PROTECT", "forced close")
 		}
 		defer s.mails.leave(c)
 		m.run()
 	}), nil
+}
+
+// lookupHost asks the name server; tests put something else here.
+var lookupHost = net.DefaultResolver.LookupHost
+
+// spamhausListed tells if an address is on the block lists of Spamhaus. It is
+// not when the name server gives no answer.
+func spamhausListed(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	if a = a.Unmap(); !a.Is4() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {
+		return false
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	b := a.As4()
+	l, err := lookupHost(ctx, fmt.Sprintf("%d.%d.%d.%d.zen.spamhaus.org", b[3], b[2], b[1], b[0]))
+	if err != nil {
+		return false
+	}
+	for _, x := range l {
+		// 127.255.255.x says that Spamhaus refuses to answer this name server.
+		if r, err := netip.ParseAddr(x); err == nil && r.Is4() {
+			if c := r.As4(); c[0] == 127 && c[1] == 0 && c[2] == 0 && c[3] >= 2 && c[3] <= 11 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // smtpSession receives mail for the users of the BBS. It relays nothing.
@@ -440,7 +479,7 @@ func (s *Session) smtpMonitor() {
 			n     string
 		}{{"In 12h:", fmt.Sprint(in)}, {"OK:", fmt.Sprint(n("ok"))}, {"Fail:", fmt.Sprint(n("failed", "rejected", "nouser"))}, {"Degraded:", "0"},
 			{"DgThrot:", "0"}, {"DgRate:", fmt.Sprint(n("rate"))}, {"AvgDg:", "0m"}, {"RejUsers:", fmt.Sprint(n("nouser"))},
-			{"ForcClose:", fmt.Sprint(n("forced"))}, {"IdleDrop:", fmt.Sprint(n("idle"))}, {"IPBlock:", fmt.Sprint(n("blocked"))}, {"FWDrop:", fmt.Sprint(n("firewall"))}} {
+			{"ForcClose:", fmt.Sprint(n("forced"))}, {"IdleDrop:", fmt.Sprint(n("idle"))}, {"IPBlock:", fmt.Sprint(n("blocked", "spamhaus"))}, {"FWDrop:", fmt.Sprint(n("firewall"))}} {
 			row, c := 1+i/4, []int{1, 21, 41, 61}[i%4]
 			p.Text(row, c, green, x.label).Text(row, []int{14, 34, 54, 72}[i%4], white, x.n)
 		}
@@ -451,7 +490,7 @@ func (s *Session) smtpMonitor() {
 			head string
 			l    []string
 		}{{"Top Sender IPs", top3(all, []string{"ok"}, ip)}, {"Top Rejected IPs", top3(all, []string{"rejected", "nouser", "rate", "forced"}, ip)},
-			{"Top Spamhaus IPs", nil}, {"Top Recipients", top3(all, []string{"ok"}, who)}, {"Top Outgoing", top3(all, []string{"sent"}, who)},
+			{"Top Spamhaus IPs", top3(all, []string{"spamhaus"}, ip)}, {"Top Recipients", top3(all, []string{"ok"}, who)}, {"Top Outgoing", top3(all, []string{"sent"}, who)},
 			{"Top Rej Users", top3(all, []string{"nouser"}, who)}} {
 			row, c := 4+i/3*4, 1+i%3*27
 			p.Text(row, c, blue, x.head)

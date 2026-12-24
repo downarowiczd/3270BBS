@@ -123,6 +123,8 @@ func (s *Session) clockScreen() {
 type matrix struct {
 	rows, cols int
 	drops      []drop
+	mail       bool  // the user has unread mail
+	mailAt     int64 // the second it was counted
 }
 
 type drop struct {
@@ -199,26 +201,4 @@ func drawEye(p *Panel, step int) {
 		}
 	}
 	p.Cursor(0, 0)
-}
-
-// saverPanel is one picture of the screen saver.
-func (s *Server) saverPanel(st *Station) *Panel {
-	p := st.panel()
-	if st.matrix == nil || st.matrix.rows != p.Rows {
-		st.matrix = newMatrix(p.Rows, p.Cols)
-	}
-	st.matrix.step()
-	st.matrix.draw(p)
-	t := " " + s.Cfg().BBSName + "  " + st.now().Format("15:04") + "  Press a key to continue "
-	row := 1 + int(time.Now().Unix()/60)%(p.Rows-2)
-	p.Text(row, (p.Cols-len(t))/2, turquoise, t)
-	return p
-}
-
-// saverNow starts the screen saver from the menu.
-func (s *Session) saverNow() {
-	s.do(func() {
-		s.asleep.Store(true)
-		s.term.Paint(s.srv.saverPanel(s.Station))
-	})
 }
