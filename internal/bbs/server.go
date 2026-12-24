@@ -254,6 +254,14 @@ func (s *Server) Run() (int, error) {
 		}
 	}
 	go s.housekeeping()
+	go func() {
+		start := time.Now()
+		n, err := s.DB.UpdateAllKarma()
+		if err != nil {
+			log.Printf("Karma recalculation: %v", err)
+		}
+		log.Printf("Karma recalculated: %d users in %s", n, time.Since(start).Round(time.Millisecond))
+	}()
 	log.Printf("READY FOR CONNECTIONS - PRESS CTRL-C TO SHUT DOWN")
 	go s.perf.run(s)
 	code := <-s.exit

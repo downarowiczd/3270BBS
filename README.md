@@ -18,6 +18,7 @@ Users of the 3270BBS can read the extensive 3270BBS User Guide [here](https://gi
 - [Platform Support](#platform-support)
 - [Features](#features)
 - [Installation](#installation)
+- [Building from Source](#building-from-source)
 - [Configuration](#configuration)
   - [Basic Configuration](#basic-configuration)
   - [TLS Terminal Access](#tls-terminal-access)
@@ -125,6 +126,19 @@ Learn how to adapt the 3270bbs.cnf configuration file manually from [this](https
 4. Announce your new BBS and consider submitting it to be listed in the Public Servers section
   
 For installation questions, reach out to moshix on [Forum3270](https://www.moshix.tech:3270).
+
+## Building from Source
+
+This fork contains Go source for the BBS. The original source was lost, so it was rebuilt, with moshix's permission, from the guides in this repository and from the released 4.4.3 binary. It keeps the original's configuration file, database schema and file formats. It needs Go 1.26 or later and no C compiler:
+
+```
+go build -o 3270BBS .
+./3270BBS
+```
+
+Run it in this directory, because it reads `static`, `templates`, `infocom` and the dictionaries from its working directory. The first start asks a few questions, writes `3270bbs.cnf` and prints a generated password for `admin` (not `admin/admin` as in the binary). `go test ./...` runs the tests.
+
+These parts of the original are not rebuilt: NJE, newsgroups, federated chat, the Outshine spreadsheet, chess, the AI functions, stock quotes, currencies and news, the Spamhaus lookup, and IRC, SSH and telnet from TSO.
 
 ## Configuration
 

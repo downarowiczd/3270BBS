@@ -699,33 +699,41 @@ func (s *Server) reply(u *store.User, t *store.Topic, text string) (int64, error
 	return id, nil
 }
 
-// aboutUser shows the PUBLIC note of a user. It returns false if there is none.
+// aboutUser shows the PUBLIC note of a user, or that there is none. It returns
+// false if there is no such user.
 func (s *Session) aboutUser(name string) bool {
 	u, err := s.srv.DB.UserByName(name)
 	if err != nil {
 		return false
 	}
+	from := map[string]string{"rolodex": "User Rolodex", "topic_view": "Topic", "mail_view": "Message", "oneliners": "One Liners", "chat": "Chat"}[s.At()]
+	if from == "" {
+		from = screenName(s.At())
+	}
+	defer s.at(s.At())
 	n, err := s.srv.DB.NoteBySubject(u.ID, "PUBLIC")
-	if err != nil {
-		return false
+	lines := markup("No About Me.", 79, white)
+	if err == nil {
+		lines = markup(n.Content, 79, green)
+		if u.ID != s.User().ID {
+			s.srv.views.Store(n.ID, store.Now())
+		}
 	}
-	if u.ID != s.User().ID {
-		s.srv.views.Store(n.ID, store.Now())
-	}
-	lines := markup(n.Content, 79, green)
 	top, msg := 0, ""
 	for {
 		s.at("about_user")
 		p := s.panel()
 		p.Text(0, 1, red, tn3270.Cut(u.Name, 7)).Text(0, 9, turquoise, points(u.Karma)).Text(0, 15, white, "About Me")
-		p.Text(0, 38, blue, "Created: "+s.local(n.Created).Format("02 Jan 2006")).Text(0, 59, green, "Updated: "+s.local(n.Updated).Format("02 Jan 2006"))
+		if err == nil {
+			p.Text(0, 38, blue, "Created: "+s.local(n.Created).Format("02 Jan 2006")).Text(0, 59, green, "Updated: "+s.local(n.Updated).Format("02 Jan 2006"))
+		}
 		rule(p, 1)
 		size := p.Rows - 5
 		for i := 0; i < size && top+i < len(lines); i++ {
 			spans(p, 2+i, 1, lines[top+i])
 		}
 		message(p, msg)
-		k := "F3=Return to Topic"
+		k := "F3=Return to " + from
 		if len(lines) > size {
 			k += "  F7=Up  F8=Down"
 		}

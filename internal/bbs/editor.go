@@ -61,7 +61,7 @@ func (s *Session) edit(head, text string, save func(text string) string) bool {
 			e.help(p)
 		case abandon:
 			q := (p.Rows - 2) / 2
-			popup(p, q, 18, 42, red, "|R Press F9 to abandon the editor session", "|R All content will be lost.")
+			popup(p, q, 18, 44, red, "|R Press F9 to abandon the editor session", "|R All content will be lost.")
 		}
 		r := s.Show(p)
 		e.msg = ""

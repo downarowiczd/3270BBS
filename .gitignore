@@ -15,3 +15,6 @@
 /3270bbs.*.scores
 /3270bbs.*.score
 /3270bbs.printjob_stats
+/assembler/
+/basic/
+/ftp.log

@@ -31,7 +31,9 @@ func (s *Session) logonLoop() {
 			s.Show(s.notice(s.srv.stopText)) // until the line drops
 		}
 		s.begin(u)
-		s.broadcastScreen()
+		if !s.welcome { // new users go straight to the menu
+			s.broadcastScreen()
+		}
 		if u.City == "" || u.Country == "" || u.Email == "" {
 			s.profile("Please complete your profile information for password recovery")
 		}

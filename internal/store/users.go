@@ -413,6 +413,21 @@ func (d *DB) UpdateKarma(u *User) error {
 	return err
 }
 
+// UpdateAllKarma brings the karma points of every open account up to date and
+// returns the number of accounts.
+func (d *DB) UpdateAllKarma() (int, error) {
+	l, err := d.Users("", false)
+	if err != nil {
+		return 0, err
+	}
+	for i, u := range l {
+		if err := d.UpdateKarma(u); err != nil {
+			return i, err
+		}
+	}
+	return len(l), nil
+}
+
 // CloseAccount ends an account. Public contributions stay, under the name
 // "closed"; everything private is deleted.
 func (d *DB) CloseAccount(id int64) error {

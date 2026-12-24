@@ -307,7 +307,7 @@ func (s *Session) menuPanel(extended bool, invite *store.Conversation) *Panel {
 	p.Text(1, 1, green, "Option ===>")
 	input(p, "cmd", 1, 13, 43, m.fill, turquoise)
 	for i, o := range opts {
-		p.Text(3+i, 1, c[0], o.key).Text(3+i, 4, c[1], o.name).Text(3+i, 22, c[2], tn3270.Cut(o.text, 34))
+		p.Text(3+i, 1, c[0], o.key).Text(3+i, 4, c[1], o.name).Text(3+i, 22, c[2], tn3270.Cut(o.text, 35))
 	}
 	unread, uc := "No", turquoise
 	if s.srv.DB.Unread(u.ID) > 0 {
