@@ -14,7 +14,6 @@ func (s *Session) invaders()  { s.soon("Invaders") }
 func (s *Session) flappy()    { s.soon("Flappy") }
 func (s *Session) wordle()    { s.soon("Wordle") }
 func (s *Session) checkers()  { s.soon("Checkers") }
-func (s *Session) dslist()    { s.soon("DSLIST") }
 
 func (s *Server) ticker(st *Station) string { return "" }
 

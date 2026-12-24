@@ -1067,6 +1067,6 @@ func (s *Session) fileBrowser(lib *basic.Library) string {
 }
 
 func (s *Session) library(ext string) *basic.Library {
-	root := map[string]string{".bas": "basic", ".asm": "asm"}[ext]
+	root := map[string]string{".bas": "basic", ".asm": "assembler"}[ext]
 	return &basic.Library{Root: root, User: strings.ToLower(s.User().Name), Ext: ext}
 }
