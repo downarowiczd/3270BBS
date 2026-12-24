@@ -564,6 +564,11 @@ func (s *Server) webPosts(u *store.User, r *http.Request, t *store.Topic) (map[s
 		k := likes[p.ID]
 		out = append(out, webPost{p.ID, p.Author, store.StripTags(p.Content), p.Created.In(u.Location()), k[0], k[1]})
 	}
+	if len(part) > 0 {
+		if err := s.DB.MarkTopicRead(u.ID, t.ID, part[len(part)-1].ID); err != nil {
+			log.Printf("ERROR marking topic %d as read: %v", t.ID, err)
+		}
+	}
 	data["Posts"], data["Topic"] = out, topicData(u, t)
 	return data, nil
 }
@@ -674,7 +679,7 @@ func (s *Server) webNewTopic(w http.ResponseWriter, r *http.Request, u *store.Us
 		if len(l) == 0 {
 			err = errors.New("There is no conference")
 		} else {
-			_, err = s.DB.CreateTopic(u.ID, l[i].ID, name, name)
+			_, err = s.newTopic(u, l[i].ID, name, name)
 		}
 	}
 	if err != nil {

@@ -658,7 +658,7 @@ func (h *shell) view(t *store.Topic) error {
 		h.print("%s\n", failed(err))
 		return nil
 	}
-	bar := strings.Repeat("=", 80)
+	bar, read := strings.Repeat("=", 80), int64(0)
 	h.print("%s\x1b[1;35mTopic: %s\n%sBy: %s | Conference: %s | Created: %s | Posts: %d | Views: %d\n%s\n\n", clearScreen, t.Title, plainText, t.Author, color("35", t.ConfName),
 		h.local(t.Created).Format("2006-01-02 15:04"), t.Posts, t.Views+1, bar)
 	for i, p := range l {
@@ -667,6 +667,7 @@ func (h *shell) view(t *store.Topic) error {
 			h.print("  %s\n", x)
 		}
 		h.print("\n")
+		read = p.ID
 		if i%3 == 2 && i < len(l)-1 {
 			v, err := h.ask(color("1;33", "--- More posts below. Press Enter to continue or 'q' to stop ---"))
 			if err != nil {
@@ -676,6 +677,9 @@ func (h *shell) view(t *store.Topic) error {
 				break
 			}
 		}
+	}
+	if err := h.srv.DB.MarkTopicRead(h.user.ID, t.ID, read); err != nil {
+		log.Printf("ERROR marking topic %d as read: %v", t.ID, err)
 	}
 	h.print("%s\nCommands: /reply /back /help\n", bar)
 	for {
@@ -699,7 +703,7 @@ func (h *shell) view(t *store.Topic) error {
 				break
 			}
 			if _, err := h.srv.reply(h.user, t, text); err != nil {
-				h.print("%s\n", failed(err))
+				h.print("%s\n", refused(err))
 				break
 			}
 			h.print("%s\n", color("32", "Reply posted successfully!"))
@@ -766,7 +770,7 @@ func (h *shell) newTopic(conf *store.Conference) error {
 		return err
 	}
 	name = tn3270.Cut(name, 45)
-	if _, err := h.srv.DB.CreateTopic(h.user.ID, conf.ID, name, text); err != nil {
+	if _, err := h.srv.newTopic(h.user, conf.ID, name, text); err != nil {
 		h.print("%s\n", color("31", failed(err)))
 	} else {
 		log.Printf("SSH new topic %s: %s", h.user.Name, name)

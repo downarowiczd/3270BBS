@@ -402,12 +402,7 @@ func (s *Server) welcome(u *store.User) {
 	if !s.Cfg().NotifyAdminAccounts {
 		return
 	}
-	all, _ := s.DB.Users("", false)
-	for _, a := range all {
-		if a.Admin.On() {
-			s.DB.SendMail(from, []*store.User{a}, "New user "+u.Name, fmt.Sprintf("%s from %s, %s has registered.", u.Name, u.City, u.Country))
-		}
-	}
+	s.tellAdmins("New user "+u.Name, fmt.Sprintf("%s from %s, %s has registered.", u.Name, u.City, u.Country))
 }
 
 func (s *Session) recover() {

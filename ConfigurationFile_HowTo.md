@@ -232,6 +232,9 @@ screen — but the BBS keeps running without that service.
 | `db_user` | PostgreSQL role | Required **if** `db=pg` | empty |
 | `db_password` | PostgreSQL password | Required **if** `db=pg` | empty |
 | `db_name` | PostgreSQL database name | Required **if** `db=pg` | empty (fails) |
+| `backup_time` | Time of the daily SQLite backup, `HH:MM` in the server's time zone (this fork only) | Optional | empty (no daily backup) |
+| `backup_dir` | Directory for the backups, relative to this file or absolute (this fork only) | Optional | `backups` |
+| `backup_keep` | Number of backups to keep; `0` keeps all (this fork only) | Optional | `7` |
 
 ### Email and SMTP
 
@@ -1062,6 +1065,11 @@ db=sqlite3
 # The SQLite database file (relative to the working directory, or absolute);
 # it must already exist. The db_* keys below are ignored on this path.
 sqlite_db=3270bbs.db
+# Daily backup of the SQLite database, in the server's time zone. Without
+# backup_time there is none. The last backup_keep copies are kept.
+#backup_time=03:30
+#backup_dir=backups
+#backup_keep=7
 
 # For PostgreSQL, set db=pg and uncomment what you need. db_host defaults to
 # localhost and db_port to 5432 when they are absent or empty.

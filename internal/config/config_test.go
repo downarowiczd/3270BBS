@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,5 +65,29 @@ remote11_port=23
 	want := []Remote{{"C", "", "c.example", "1111"}, {"K", "K host", "k.example", "23"}}
 	if !reflect.DeepEqual(c.Remotes, want) {
 		t.Errorf("got %+v", c.Remotes)
+	}
+}
+
+func TestBackupKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "3270bbs.cnf")
+	for text, want := range map[string]string{
+		"":                          " backups 7",
+		"backup_time=03:30 # night": "03:30 backups 7",
+		"backup_time=3am":           " backups 7",
+		"backup_time=23:00\nbackup_keep=0\nbackup_dir=copies": "23:00 copies 0",
+	} {
+		if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(c.BackupTime, " ", filepath.Base(c.BackupDir), " ", c.BackupKeep); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+		if filepath.Dir(c.BackupDir) != filepath.Dir(path) {
+			t.Errorf("backups go to %s", c.BackupDir)
+		}
 	}
 }

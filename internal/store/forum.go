@@ -128,18 +128,21 @@ type Topic struct {
 	Likes    int64
 	Created  Time
 	LastPost Time
+	Pinned   Bool // stays on top of its conference
+	Locked   Bool // takes no more replies
 }
 
 // A topic without a conference belongs to General.
 const topicSQL = `SELECT t.topic_id, COALESCE(c.conference_id, 0), COALESCE(c.conference_name, 'General'), t.title, COALESCE(t.color, ''),
 	t.user_id, ` + author + `, COALESCE(u.karma, 0), (SELECT COUNT(*) FROM posts p WHERE p.topic_id = t.topic_id), COALESCE(t.view_count, 0),
 	(SELECT COUNT(*) FROM likes l JOIN posts p ON p.post_id = l.post_id WHERE p.topic_id = t.topic_id AND l.is_like = 1), t.created_at,
-	(SELECT MAX(p.created_at) FROM posts p WHERE p.topic_id = t.topic_id)
-	FROM topics t JOIN users u ON u.user_id = t.user_id
+	(SELECT MAX(p.created_at) FROM posts p WHERE p.topic_id = t.topic_id), COALESCE(f.pinned, 0), COALESCE(f.locked, 0)
+	FROM topics t JOIN users u ON u.user_id = t.user_id LEFT JOIN topic_flags f ON f.topic_id = t.topic_id
 	LEFT JOIN conferences c ON c.conference_id = COALESCE(t.conference_id, (SELECT MIN(conference_id) FROM conferences WHERE conference_name = 'General')) `
 
 // Topics lists the topics the user may read, newest first. Conf 0 stands for
-// all conferences. Titles are searched first, the posts only if none matches.
+// all conferences. The pinned topics of a single conference come before the
+// others. Titles are searched first, the posts only if none matches.
 func (d *DB) Topics(u *User, conf int64, search string) ([]Topic, error) {
 	allowed, err := d.Conferences(u)
 	if err != nil {
@@ -154,6 +157,9 @@ func (d *DB) Topics(u *User, conf int64, search string) ([]Topic, error) {
 		where, args = "WHERE c.conference_id = ?", []any{conf}
 	}
 	order := " ORDER BY t.created_at DESC, t.topic_id DESC"
+	if conf != 0 {
+		order = " ORDER BY COALESCE(f.pinned, 0) DESC, t.created_at DESC, t.topic_id DESC"
+	}
 	get := func(cond string, extra ...any) ([]Topic, error) {
 		l, err := list[Topic](d, topicSQL+where+cond+order, append(slices.Clone(args), extra...)...)
 		return slices.DeleteFunc(l, func(t Topic) bool { return !ok[t.Conf] }), err
@@ -281,6 +287,9 @@ func (d *DB) EditOwnPost(user, id int64, content string) error {
 	if !p.Editable(user) {
 		return errors.New("This post can no longer be edited")
 	}
+	if d.Locked(p.Topic) {
+		return ErrLocked
+	}
 	if w := Words(content); w == 0 || 2*w < Words(p.Content) {
 		return errors.New("Edited post cannot have less than half the words of your original post")
 	}
@@ -358,14 +367,23 @@ func (d *DB) LikeTopic(user, topic int64) (bool, error) {
 }
 
 // Participants lists the users to notify of a reply: everybody who has posted
-// in the topic, except the writer and those who opted out.
+// in the topic or watches it, except the writer and those who opted out.
 func (d *DB) Participants(topic, except int64) ([]int64, error) {
-	return list[int64](d, `SELECT DISTINCT p.user_id FROM posts p JOIN users u ON u.user_id = p.user_id WHERE p.topic_id = ?
-		AND p.user_id <> ? AND COALESCE(u.is_closed, 0) = 0 AND NOT EXISTS (SELECT 1 FROM topic_notification_optouts o WHERE o.topic_id = p.topic_id AND o.user_id = p.user_id)`, topic, except)
+	return list[int64](d, `SELECT u.user_id FROM users u WHERE u.user_id <> ? AND COALESCE(u.is_closed, 0) = 0
+		AND (EXISTS (SELECT 1 FROM posts p WHERE p.topic_id = ? AND p.user_id = u.user_id) OR EXISTS (SELECT 1 FROM topic_watches w WHERE w.topic_id = ? AND w.user_id = u.user_id))
+		AND NOT EXISTS (SELECT 1 FROM topic_notification_optouts o WHERE o.topic_id = ? AND o.user_id = u.user_id) ORDER BY u.user_id`, except, topic, topic, topic)
 }
 
-// OptOut stops the notifications about a topic.
+// OptedOut reports whether a user wants no notifications about a topic.
+func (d *DB) OptedOut(user, topic int64) bool {
+	return d.count("SELECT COUNT(*) FROM topic_notification_optouts WHERE user_id = ? AND topic_id = ?", user, topic) > 0
+}
+
+// OptOut stops the notifications about a topic, and watching it.
 func (d *DB) OptOut(user, topic int64) error {
+	if err := d.Watch(user, topic, false); err != nil {
+		return err
+	}
 	_, err := d.exec("INSERT INTO topic_notification_optouts (user_id, topic_id) VALUES (?, ?) ON CONFLICT DO NOTHING", user, topic)
 	return err
 }
@@ -377,7 +395,7 @@ type News struct {
 }
 
 // NewActivity lists what others wrote since the previous logon in the
-// conferences the user subscribes to, in polls and on the wall.
+// conferences the user subscribes to, in polls, on the wall and in the calendar.
 func (d *DB) NewActivity(u *User) ([]News, error) {
 	var out []News
 	for _, q := range []string{
@@ -385,6 +403,8 @@ func (d *DB) NewActivity(u *User) ([]News, error) {
 			WHERE p.created_at > ? AND p.user_id <> ?`,
 		`SELECT 'One Liners', o.message, ` + author + `, o.created_at FROM oneliners o JOIN users u ON u.user_id = o.user_id
 			WHERE o.created_at > ? AND o.user_id <> ?`,
+		`SELECT 'Events', e.title, ` + author + `, e.created_at FROM events e JOIN users u ON u.user_id = e.user_id
+			WHERE e.created_at > ? AND e.user_id <> ? AND e.private = 0`,
 	} {
 		l, err := list[News](d, q, u.LastLogin, u.ID)
 		if err != nil {

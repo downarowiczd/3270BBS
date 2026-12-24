@@ -19,6 +19,7 @@ Users of the 3270BBS can read the extensive 3270BBS User Guide [here](https://gi
 - [Features](#features)
 - [Installation](#installation)
 - [Building from Source](#building-from-source)
+- [Features Added in This Fork](#features-added-in-this-fork)
 - [Configuration](#configuration)
   - [Basic Configuration](#basic-configuration)
   - [TLS Terminal Access](#tls-terminal-access)
@@ -103,6 +104,13 @@ You only need:
 | Print by PDF to email                            | :white_check_mark: |
 | internal finger daemon                           | :white_check_mark: |
 | Infocom, flappy bird, Space invaders, Blackjack. | :white_check_mark: |
+| New Posts: a list of what you have not read *     | :white_check_mark: |
+| Watched topics and @name mentions, with mail *    | :white_check_mark: |
+| Events calendar and personal reminders *          | :white_check_mark: |
+| Pin and lock topics, report posts to moderators * | :white_check_mark: |
+| Daily backup of the SQLite3 database *            | :white_check_mark: |
+
+\* Only in this fork, see [Features Added in This Fork](#features-added-in-this-fork).
 
 
 <img src="infocomlist.png" width="430"> <img src="deadline.png" width="430">
@@ -143,6 +151,25 @@ Things to know about the rebuilt parts:
 - **Newsgroups** need a PostgreSQL database that the member systems share. `internal/federated/newsgroups.sql` creates the tables. The original has no such script, so the tables were derived from what its program reads and writes.
 - **NJE** was tried between two copies of this program, not with a mainframe or the original.
 - **Outshine** keeps its sheets as `.xlsx` files in `spreadsheets`, in the original's format. Links to another user's sheet work here; the released binary has them switched off.
+
+## Features Added in This Fork
+
+These are not in the original program. They keep their data in tables of their own, which the original ignores, so a database can still go back to it.
+
+**For users**
+
+- **New Posts** (option `P` on the main menu, or `NEWPOSTS`) lists the topics with posts you have not read, from the conferences you subscribe to and the topics you watch. A topic opens at the first unread post. `F5` goes to the next topic, `F9` marks everything as read. The main menu shows the number of topics. Reading over SSH or in the web interface counts too.
+- **Watch a topic** with `F16` in the topic: you get mail about new replies without having to post. `WATCH` lists your topics. `F12` in such a mail stops it.
+- **Mention a user** by writing `@name` in a post. The user gets a mail, and a line on the screen if logged on. Up to 10 users in one post.
+- **Events** (option `E` on the extended menu, or `EVENTS`) is a calendar for everyone, with private entries as well. Every user can ask to be reminded of an event. Days with events are underlined in the calendar on the menus.
+- **REMIND** makes a private reminder: `REMIND 30 Take the bread out`, `REMIND 2h ...`, `REMIND 18:30 Call Bob`, `REMIND 2027-01-15 18:30 Meeting`.
+- **Report a post** to the moderators with `F17` in the topic, with the cursor on the post.
+
+**For moderators and administrators**
+
+- `REPORTS` lists the reported posts, to view, delete or close them. The main menu tells moderators when reports are waiting.
+- In Topic Management, `P` pins a topic to the top of its conference and `L` locks it, so that only moderators can reply. The same letter again takes it back.
+- DB Maint option 11 writes a backup; see [Backup Strategy](#backup-strategy) for daily ones.
 
 ## Configuration
 
@@ -396,7 +423,19 @@ Additional admin panels for Users, Topics, and Posts management are also availab
 
 ## Backup Strategy
 
-Since the SQLite3 database runs in WAL mode, you cannot simply copy 3270bbs.db. Instead, dump the database regularly to .sql files:
+The BBS can back up its SQLite3 database every day while it runs. Add this to 3270bbs.cnf and restart the BBS:
+
+```
+backup_time=03:30          # time of the server; without it there is no daily backup
+backup_dir=backups         # default; relative to 3270bbs.cnf
+backup_keep=7              # default; older copies are deleted, 0 keeps all
+```
+
+Each copy, such as `backups/3270bbs-20261224-033000.db`, is a complete, checked database. If the BBS was down at that time, it makes the backup at the next start. If a backup fails, the administrators get a mail. To restore, stop the BBS, delete `3270bbs.db-wal` and `3270bbs.db-shm`, and copy the file over `3270bbs.db`. The copies hold only the database, not the shared files, spreadsheets or configuration, and they are on the same disk unless `backup_dir` says otherwise.
+
+For PostgreSQL use `pg_dump`.
+
+Since the SQLite3 database runs in WAL mode, you cannot simply copy 3270bbs.db. You can also dump it to .sql files:
 
 ```bash
 # Example backup command

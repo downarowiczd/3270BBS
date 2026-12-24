@@ -79,6 +79,11 @@ func openSQLite(path string) (*sql.DB, error) {
 		"&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_txlock=immediate")
 }
 
+// openCopy opens a database file for reading only and leaves it as it is.
+func openCopy(path string) (*sql.DB, error) {
+	return sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?mode=ro")
+}
+
 // CreateSQLite creates the database file with the default accounts.
 func CreateSQLite(path string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -405,10 +410,11 @@ func (d *DB) seed() error {
 // keys names the primary key of each table that insert is used with.
 var keys = map[string]string{"users": "user_id", "conferences": "conference_id", "topics": "topic_id", "posts": "post_id",
 	"messages": "message_id", "notes": "note_id", "oneliners": "oneliner_id", "chat": "message_id", "polls": "poll_id",
-	"poll_comments": "comment_id", "market": "item_id", "pastedfiles": "paste_id"}
+	"poll_comments": "comment_id", "market": "item_id", "pastedfiles": "paste_id", "events": "event_id"}
 
 // The tables are those of the original program, so that an existing
-// 3270bbs.db can be used and can be given back.
+// 3270bbs.db can be used and can be given back. Those after chat_meta are not
+// in the original, which leaves them alone; nothing may be added to the others.
 const schema = `
 CREATE TABLE IF NOT EXISTS users (
   user_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -676,6 +682,65 @@ CREATE TABLE IF NOT EXISTS chat_meta (
   meta_key TEXT PRIMARY KEY,
   meta_value TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS reading (
+  user_id INTEGER PRIMARY KEY,
+  base_post INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS topic_reads (
+  user_id INTEGER NOT NULL,
+  topic_id INTEGER NOT NULL,
+  post_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, topic_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+  FOREIGN KEY (topic_id) REFERENCES topics(topic_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS topic_watches (
+  user_id INTEGER NOT NULL,
+  topic_id INTEGER NOT NULL,
+  created_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (user_id, topic_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+  FOREIGN KEY (topic_id) REFERENCES topics(topic_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS topic_flags (
+  topic_id INTEGER PRIMARY KEY,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  locked INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (topic_id) REFERENCES topics(topic_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS post_reports (
+  post_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL,
+  closed_by INTEGER,
+  closed_at TIMESTAMP,
+  PRIMARY KEY (post_id, user_id),
+  FOREIGN KEY (post_id) REFERENCES posts(post_id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS events (
+  event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  place TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '',
+  starts_at TIMESTAMP NOT NULL,
+  private INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS event_reminders (
+  event_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  minutes INTEGER NOT NULL DEFAULT 0,
+  remind_at TIMESTAMP NOT NULL,
+  sent INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (event_id, user_id),
+  FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
 -- indexes
 CREATE INDEX IF NOT EXISTS idx_chat_created_at ON chat(created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_room_id ON chat(room_id);
@@ -686,6 +751,9 @@ CREATE INDEX IF NOT EXISTS idx_blocked_senders_user ON blocked_senders(user_id);
 CREATE INDEX IF NOT EXISTS idx_topics_conference_id ON topics(conference_id);
 CREATE INDEX IF NOT EXISTS idx_topics_user_id ON topics(user_id);
 CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id);
+CREATE INDEX IF NOT EXISTS idx_posts_topic_id ON posts(topic_id);
+CREATE INDEX IF NOT EXISTS idx_events_starts_at ON events(starts_at);
+CREATE INDEX IF NOT EXISTS idx_event_reminders_due ON event_reminders(sent, remind_at);
 CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages(sender_id);
 CREATE INDEX IF NOT EXISTS idx_topics_created_at ON topics(created_at);
 CREATE INDEX IF NOT EXISTS idx_conference_subscriptions_user ON conference_subscriptions(user_id);

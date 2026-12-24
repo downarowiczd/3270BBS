@@ -253,7 +253,7 @@ func (s *Session) postNote(n *store.Note) string {
 	if conf == 0 {
 		return ""
 	}
-	if _, err := s.srv.DB.CreateTopic(s.User().ID, conf, name, n.Content); err != nil {
+	if _, err := s.srv.newTopic(s.User(), conf, name, n.Content); err != nil {
 		return failed(err)
 	}
 	s.srv.DB.UpdateKarma(s.User())

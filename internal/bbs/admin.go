@@ -34,7 +34,7 @@ func (s *Session) adminMenu() {
 		{"6", "Users", "Manage user accounts", s.adminUsers}, {"7", "Topics", "Manage topics", s.adminTopics},
 		{"8", "Posts", "Manage posts", s.adminPosts}, {"9", "Files", "Manage shared files", s.adminFiles},
 		{"D", "DB Maint", "Database maintenance", s.adminDatabase}, {"P", "Performance", "DELTAMON performance monitor", s.deltamon},
-		{"N", "NJE", "Manage NJE Lines", s.njeAdmin},
+		{"N", "NJE", "Manage NJE Lines", s.njeAdmin}, {"R", "Reports", "Posts that users have reported", s.reports},
 	}
 	for s.allowed(true) {
 		s.at("admin")
@@ -119,7 +119,7 @@ func (s *Session) adminMenu() {
 			} else if t, ok := s.srv.aiCommand(cmd, s.User()); ok {
 				msg, note = t, true
 			} else if v != "" {
-				msg, note = "Invalid option. Enter 6, 7, 8, 9, D, P, N, ai on|off [<user>] or ai status", false
+				msg, note = "Invalid option. Enter 6, 7, 8, 9, D, P, N, R, ai on|off [<user>] or ai status", false
 			}
 		}
 		if s.leave {
@@ -553,7 +553,7 @@ func (s *Session) adminTopics() {
 				head = "Topics matching '" + tn3270.Cut(search, 11) + "'"
 			}
 			pageHead(p, head, at, count)
-			s.searchLine(p, search, msg, note, "D=delete, E=edit, V=view topic. Topic Colors= G, R, Y, B, W")
+			s.searchLine(p, search, msg, note, "D=delete E=edit V=view P=pin on/off L=lock on/off. Colors= G, R, Y, B, W")
 			p.Text(2, 1, green, "S  Title                                      Creator   Posts  Views Created")
 		}
 		t.row = func(p *Panel, row, i int) {
@@ -562,7 +562,12 @@ func (s *Session) adminTopics() {
 			if x.Color != "" {
 				c = colorOf(x.Color[0])
 			}
-			p.Text(row, 4, c, tn3270.Ellipsis(x.Title, 41)).Text(row, 47, red, x.Author).Text(row, 57, blue, strconv.Itoa(int(x.Posts))).
+			at := 4
+			if f := flags(&x); f != "" {
+				p.Text(row, 4, yellow, f)
+				at += 5
+			}
+			p.Text(row, at, c, tn3270.Ellipsis(x.Title, 45-at)).Text(row, 47, red, x.Author).Text(row, 57, blue, strconv.Itoa(int(x.Posts))).
 				Text(row, 64, blue, strconv.FormatInt(int64(x.Views), 10)).Text(row, 70, blue, s.day(x.Created))
 		}
 		r, marks, _ := s.table(t)
@@ -572,7 +577,7 @@ func (s *Session) adminTopics() {
 		} else if again || len(marks) == 0 {
 			continue
 		}
-		op, err := operation(marks, "DEVGRYBW", "EV", map[string]string{"E": "topic to edit", "V": "topic to view"})
+		op, err := operation(marks, "DEVPLGRYBW", "EV", map[string]string{"E": "topic to edit", "V": "topic to view"})
 		if err != nil {
 			msg = err.Error()
 			continue
@@ -609,6 +614,20 @@ func (s *Session) adminTopics() {
 				log.Printf("TOPIC %d DELETED BY %s", x.ID, s.User().Name)
 			}
 			note = fmt.Sprintf("%d topic(s) deleted", len(picked))
+		case "P", "L":
+			for _, x := range picked {
+				if op == "P" {
+					x.Pinned = 1 - x.Pinned
+				} else {
+					x.Locked = 1 - x.Locked
+				}
+				if err := s.srv.DB.FlagTopic(x.ID, x.Pinned.On(), x.Locked.On()); err != nil {
+					msg = failed(err)
+					break
+				}
+				log.Printf("TOPIC %d PINNED=%s LOCKED=%s BY %s", x.ID, yes(x.Pinned.On()), yes(x.Locked.On()), s.User().Name)
+			}
+			note = fmt.Sprintf("%d topic(s) changed", len(picked))
 		default:
 			color := map[string]string{"G": "green", "R": "red", "Y": "yellow", "B": "blue", "W": "white"}[op]
 			for _, x := range picked {
@@ -1007,7 +1026,8 @@ func (s *Session) adminDatabase() {
 		{"Trim One-Liners", "Delete wall messages before a date", "oneliners", "one-liners", ""}, {"Trim Marketplace", "Delete listings before a date", "market", "listings", ""},
 		{"Purge Orphans", "Remove rows for deleted users", "", "rows", "ORPHANS"}, {"Analyze", "Refresh planner stats", "", "", "ANALYZE"},
 		{"Re-index", "Recreate all indices", "", "", "REINDEX"}, {"Vacuum", "Reclaim freed space", "", "", "VACUUM"},
-		{"Integrity Check", "Verify pages/indices (read-only)", "", "", "CHECK"}}
+		{"Integrity Check", "Verify pages/indices (read-only)", "", "", "CHECK"},
+		{"Backup", "Write a copy of the database", "", "", "BACKUP"}}
 	db := s.srv.DB
 	for s.allowed(true) {
 		s.at("admin_database")
@@ -1049,7 +1069,7 @@ func (s *Session) adminDatabase() {
 		}
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > len(tasks) {
-			msg = "Invalid option. Choose 1-10."
+			msg = "Invalid option. Choose 1-11."
 			continue
 		}
 		t := tasks[n-1]
@@ -1123,6 +1143,9 @@ func (s *Session) adminDatabase() {
 			run = func() (string, error) {
 				return "No problems found. Pages and indices are consistent.", db.Integrity()
 			}
+		case t.op == "BACKUP":
+			question = "Will write to " + tn3270.Cut(s.srv.Cfg().BackupDir, 38) + "."
+			run = s.srv.backup
 		default:
 			run = func() (string, error) { return "The operation is complete.", db.Maintain(t.op) }
 		}
