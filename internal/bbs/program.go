@@ -34,6 +34,8 @@ type programScreen struct {
 	paging  []outRow      // what waits for Enter
 	page    int           // rows until the next stop
 	job     int
+
+	morePrompt string // below a list that goes on
 }
 
 // outRow is a row of output. Colors has a letter for each byte of code.
@@ -48,7 +50,8 @@ type outRow struct {
 const keptRows = 1000
 
 func newProgramScreen(s *Session, name string) *programScreen {
-	return &programScreen{s: s, name: name, dirty: make(chan struct{}, 1), calls: make(chan func()), stopped: make(chan struct{})}
+	return &programScreen{s: s, name: name, dirty: make(chan struct{}, 1), calls: make(chan func()), stopped: make(chan struct{}),
+		morePrompt: "-- Press ENTER for more --"}
 }
 
 func (t *programScreen) wake() {
@@ -107,7 +110,7 @@ func (t *programScreen) more() bool {
 	}
 	t.add(show...)
 	if len(rest) > 0 {
-		t.say("-- Press ENTER for more --")
+		t.say(t.morePrompt)
 	}
 	return true
 }

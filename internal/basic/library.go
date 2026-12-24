@@ -2,6 +2,7 @@ package basic
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -247,4 +248,90 @@ func Wild(pattern, name string) bool {
 		return (p[0] == '?' || p[0] == s[0]) && fit(p[1:], s[1:])
 	}
 	return fit(pattern, name)
+}
+
+// List is the FILES command: /W for two columns, /C for the community alone,
+// /U for the shared files of another user. What names the user's own files.
+func (l *Library) List(arg, what string, zone *time.Location) ([]string, error) {
+	var wide, shared, community, mine bool
+	pattern, user := "", ""
+	f := strings.Fields(arg)
+	for i := 0; i < len(f); i++ {
+		switch w := strings.ToUpper(f[i]); w {
+		case "/W":
+			wide = true
+		case "/C":
+			community = true
+		case "/USERONLY":
+			mine = true
+		case "/U":
+			shared = true
+			if i+1 < len(f) && f[i+1][0] != '/' {
+				i++
+				user = f[i]
+			}
+		default:
+			pattern = unquote(f[i])
+		}
+	}
+	var out []string
+	add := func(title string, list []File, times bool) {
+		if title != "" {
+			out = append(out, title)
+		}
+		n := len(out)
+		for _, x := range list {
+			if !Wild(pattern, x.Name) {
+				continue
+			}
+			switch {
+			case wide:
+				t := fmt.Sprintf("%-18s %6d", cutTo(x.Name, 18), x.Size)
+				if i := len(out) - 1; i >= n && len(out[i]) < 32 {
+					out[i] = fmt.Sprintf("%-31s%s", out[i], t)
+				} else {
+					out = append(out, "  "+t)
+				}
+			case times:
+				out = append(out, fmt.Sprintf("  %-20s %5d bytes  %s", x.Name, x.Size, x.Time.In(zone).Format("02 Jan 2006 15:04")))
+			default:
+				out = append(out, fmt.Sprintf("  %-20s %5d bytes", x.Name, x.Size))
+			}
+		}
+		if len(out) == n {
+			out = append(out, "  (none)")
+		}
+	}
+	switch {
+	case shared:
+		if user == "" {
+			return nil, Error("USERNAME REQUIRED AFTER /U")
+		}
+		if !plainName.MatchString(user) {
+			return nil, Error("INVALID USER NAME")
+		}
+		var list []File
+		for _, x := range l.Files(user) {
+			if x.Name[0] == '%' {
+				list = append(list, x)
+			}
+		}
+		if len(list) == 0 {
+			out = append(out, "SHARED FILES FROM "+strings.ToUpper(user)+":", "  (no shared files)")
+		} else {
+			add("SHARED FILES FROM "+strings.ToUpper(user)+":", list, false)
+		}
+		out = append(out, "", "Use: LOAD "+strings.ToLower(user)+"/%filename to load")
+	default:
+		if !community {
+			add("YOUR "+what+":", l.Files(l.User), true)
+		}
+		if !mine {
+			if !community {
+				out = append(out, "")
+			}
+			add("COMMUNITY "+what+" (read-only):", l.Files("community"), false)
+		}
+	}
+	return out, nil
 }

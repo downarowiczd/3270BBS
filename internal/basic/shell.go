@@ -411,87 +411,13 @@ func (s *Shell) rename(arg string) {
 }
 
 func (s *Shell) files(arg string, mine bool) {
-	var wide, shared, community bool
-	pattern, user := "", ""
-	f := strings.Fields(arg)
-	for i := 0; i < len(f); i++ {
-		switch w := strings.ToUpper(f[i]); w {
-		case "/W":
-			wide = true
-		case "/C":
-			community = true
-		case "/USERONLY":
-			mine = true
-		case "/U":
-			shared = true
-			if i+1 < len(f) && f[i+1][0] != '/' {
-				i++
-				user = f[i]
-			}
-		default:
-			pattern = unquote(f[i])
-		}
+	if mine {
+		arg += " /USERONLY"
 	}
-	var out []string
-	add := func(title string, list []File, times bool) {
-		if title != "" {
-			out = append(out, title)
-		}
-		n := len(out)
-		for _, x := range list {
-			if !Wild(pattern, x.Name) {
-				continue
-			}
-			switch {
-			case wide:
-				t := fmt.Sprintf("%-18s %6d", cutTo(x.Name, 18), x.Size)
-				if l := len(out) - 1; l >= n && len(out[l]) < 32 {
-					out[l] = fmt.Sprintf("%-31s%s", out[l], t)
-				} else {
-					out = append(out, "  "+t)
-				}
-			case times:
-				out = append(out, fmt.Sprintf("  %-20s %5d bytes  %s", x.Name, x.Size, x.Time.In(s.Now().Location()).Format("02 Jan 2006 15:04")))
-			default:
-				out = append(out, fmt.Sprintf("  %-20s %5d bytes", x.Name, x.Size))
-			}
-		}
-		if len(out) == n {
-			out = append(out, "  (none)")
-		}
-	}
-	switch {
-	case shared:
-		if user == "" {
-			s.say("?USERNAME REQUIRED AFTER /U")
-			return
-		}
-		if !plainName.MatchString(user) {
-			s.say("?INVALID USER NAME")
-			return
-		}
-		var list []File
-		for _, x := range s.Files(user) {
-			if x.Name[0] == '%' {
-				list = append(list, x)
-			}
-		}
-		if len(list) == 0 {
-			out = append(out, "SHARED FILES FROM "+strings.ToUpper(user)+":", "  (no shared files)")
-		} else {
-			add("SHARED FILES FROM "+strings.ToUpper(user)+":", list, false)
-		}
-		out = append(out, "", "Use: LOAD "+strings.ToLower(user)+"/%filename to load")
-	default:
-		if !community {
-			add("YOUR FILES:", s.Files(s.User), true)
-		}
-		if !mine {
-			if !community {
-				out = append(out, "")
-			}
-			add("COMMUNITY FILES (read-only):", s.Files("community"), false)
-		}
+	out, err := s.List(arg, "FILES", s.Now().Location())
+	if err != nil {
+		s.complain(err)
+		return
 	}
 	s.Page(out)
 }
