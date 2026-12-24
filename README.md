@@ -136,9 +136,13 @@ go build -o 3270BBS .
 ./3270BBS
 ```
 
-Run it in this directory, because it reads `static`, `templates`, `infocom` and the dictionaries from its working directory. The first start asks a few questions, writes `3270bbs.cnf` and prints a generated password for `admin` (not `admin/admin` as in the binary). `go test ./...` runs the tests.
+Run it in this directory, because it reads `static`, `templates`, `infocom` and the dictionaries from its working directory. The first start opens the setup wizard, which writes `3270bbs.cnf`, creates the database and shows a generated password for `admin` (not `admin/admin` as in the binary). It needs a terminal. `go test ./...` runs the tests.
 
-These parts of the original are not rebuilt: NJE, newsgroups, federated chat, the Outshine spreadsheet, chess, the AI functions, stock quotes, currencies and news, the Spamhaus lookup, and IRC, SSH and telnet from TSO.
+Things to know about the rebuilt parts:
+
+- **Newsgroups** need a PostgreSQL database that the member systems share. `internal/federated/newsgroups.sql` creates the tables. The original has no such script, so the tables were derived from what its program reads and writes.
+- **NJE** was tried between two copies of this program, not with a mainframe or the original.
+- **Outshine** keeps its sheets as `.xlsx` files in `spreadsheets`, in the original's format. Links to another user's sheet work here; the released binary has them switched off.
 
 ## Configuration
 

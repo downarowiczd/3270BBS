@@ -82,10 +82,21 @@ func Default() *Config {
 		Ports:   []int{3270}, HTTPPort: 9000, HTTPSPort: 9443, FTPPort: 2100,
 		SSHPort: 2222, FingerPort: 79, SMTPPort: 2525,
 		StartHTTP: true, StartFTP: true, StartProxy: true, PasteTempHTTP: true,
-		DBType: "sqlite3", SQLiteDB: "3270bbs.db",
+		DBType:          "sqlite3",
 		NewUsersSendBan: 14, SMTPDropDimarc: true, FTPLimit: 20, NJE: defaultNJE(),
 		GlobalChat: federated.Server{Name: federated.ChatDatabase},
 	}
+}
+
+// The database when the file names none, and its name in old releases.
+const (
+	SQLiteFile    = "3270bbs.db"
+	OldSQLiteFile = "tsu.db"
+)
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // Value applies the quoting and comment rules to the right side of a line.
@@ -288,6 +299,12 @@ func Load(path string) (*Config, error) {
 		}
 		if c.DBPort == 0 {
 			c.DBPort = 5432
+		}
+	}
+	if c.SQLiteDB == "" {
+		c.SQLiteDB = SQLiteFile
+		if dir := filepath.Dir(path); !exists(filepath.Join(dir, SQLiteFile)) && exists(filepath.Join(dir, OldSQLiteFile)) {
+			c.SQLiteDB = OldSQLiteFile
 		}
 	}
 	if !filepath.IsAbs(c.SQLiteDB) {

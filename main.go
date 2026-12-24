@@ -77,9 +77,11 @@ func run(args []string) int {
 	log.SetFlags(0) // the system log writes the time itself
 	log.SetOutput(syslog)
 	log.Printf("3270BBS Version %s", bbs.FullVersion)
-	if err := setup(path); err != nil {
-		log.Printf("Setup failed: %v", err)
+	if need, err := needsSetup(path); err != nil {
+		log.Print(err)
 		return 1
+	} else if need {
+		return runSetup(path)
 	}
 	c, err := config.Load(path)
 	if err != nil {
