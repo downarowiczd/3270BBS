@@ -199,7 +199,7 @@ func equalizer(p *Panel, row int, r reading, avg, mono bool) {
 
 // userCPU shows who uses the processor.
 func (s *Session) userCPU() {
-	s.monitor(&monitor{name: "deltamon", head: "User Performance", keys: "F3=Return  F9=Slower  F10=Faster  F12=SMTP  Enter=Refresh",
+	s.monitor(&monitor{name: "usercpu", head: "User Performance", keys: "F3=Return  F9=Slower  F10=Faster  F12=SMTP  Enter=Refresh",
 		draw: func(p *Panel, r reading) {
 			p.Text(5, 1, turquoise, "System: CPU%")
 			p.Text(5, 14, green, fmt.Sprintf("%5.1f", r.m[cpuLoad].now)).Text(5, 21, white, "TCB").Text(5, 25, green, fmt.Sprintf("%4.0f", r.m[tasks].now)).
@@ -347,99 +347,6 @@ func (s *Session) dbHistory(base *Panel) {
 			metric = (metric + 1) % len(names)
 		case r.Key == tn3270.F3, r.Key == tn3270.F4, r.Key == tn3270.KeyEnter:
 			return
-		}
-	}
-}
-
-// responseTimes shows how long the BBS takes to answer.
-func (s *Session) responseTimes() {
-	s.at("rtmon")
-	view, only, top, msg := "A", "", 0, ""
-	for {
-		p := s.panel()
-		p.Text(0, 22, white, "RESPONSE TIME ANALYSIS FOR 3270BBS").Text(0, 71, blue, s.now().Format("15:04:05"))
-		p.Text(1, 1, blue, "Interval: 60 MIN").Text(1, 22, blue, "Key:")
-		for i, k := range []string{"<500", "<1000", "<2000", ">=2000"} {
-			p.Text(1, 28+i*9, []Color{green, yellow, pink, red}[i], k, reverse)
-		}
-		for i, o := range []string{"Summary by screen", "Response time distribution", "Summary by user"} {
-			key := string(rune('A' + i))
-			star, c := "   ", green
-			if key == view {
-				star, c = "(*)", white
-			}
-			p.Text(2, 1+i*27, c, key+" "+star+" "+o)
-		}
-		l := s.srv.screens.summarize(view == "C", only)
-		size := p.Rows - 9
-		if view == "B" {
-			size -= 1
-		}
-		top = min(max(top, 0), max(0, len(l)-size))
-		p.Text(4, 1, turquoise, "Cursor on a line + F11 = its users or screens.").Text(4, 63, turquoise, fmt.Sprintf("Rows %d-%d of %d", min(top+1, len(l)), min(len(l), top+size), len(l)))
-		head := map[string]string{"A": " SUMMARY BY SCREEN ", "B": " DISTRIBUTION ", "C": " SUMMARY BY USER "}[view]
-		if only != "" {
-			head += "OF " + strings.ToUpper(only) + " "
-		}
-		n := (78 - len(head)) / 2
-		p.Text(5, 1, blue, strings.Repeat("=", n)+head+strings.Repeat("=", 78-n-len(head)))
-		if view == "B" {
-			p.Text(6, 1, blue, "Description              Count  Average response, the bar is 2 seconds long")
-		} else {
-			p.Text(6, 1, blue, "Description              60m < Past History < 1m    Count    Avg ms    Max ms")
-		}
-		for i := top; i < min(len(l), top+size); i++ {
-			row, x := 7+i-top, l[i]
-			avg := x.all.total / time.Duration(x.all.count)
-			p.Text(row, 1, green, tn3270.Cut(x.name, 23))
-			if view == "B" {
-				p.Text(row, 25, turquoise, fmt.Sprintf("%6d", x.all.count))
-				bar(p, row, 33, 45, avg.Seconds()/2)
-				continue
-			}
-			for k, m := range x.parts {
-				c, ch := blue, "."
-				if m.count > 0 {
-					c, ch = scaleColor((m.total/time.Duration(m.count)).Seconds()/2+1e-3), " "
-					p.Text(row, 26+2*k, c, ch, reverse)
-					continue
-				}
-				p.Text(row, 26+2*k, c, ch)
-			}
-			p.Text(row, 52, turquoise, fmt.Sprintf("%6d  %8.1f  %8.1f", x.all.count, float64(avg.Microseconds())/1000, float64(x.all.worst.Microseconds())/1000))
-		}
-		p.Text(-2, 1, red, msg)
-		keys(p, blue, "F3=Return F5=Refresh F7=Up F8=Down F11=Details   Type A, B or C ===>")
-		input(p, "view", p.Rows-1, 72, 1, "", red)
-		p.CursorTo("view")
-		r, tick := s.ShowFor(p, 10*time.Second, nil)
-		if tick {
-			continue
-		}
-		msg = ""
-		switch r.Key {
-		case tn3270.F3:
-			if only == "" {
-				return
-			}
-			only, top = "", 0
-			view = map[string]string{"A": "C", "C": "A", "B": "A"}[view]
-		case tn3270.F7:
-			top -= size
-		case tn3270.F8:
-			top += size
-		case tn3270.F11:
-			i := r.Row - 7 + top
-			if r.Row < 7 || i >= len(l) || view == "B" || only != "" {
-				msg = "Place the cursor on a line of a summary"
-				break
-			}
-			only, top = l[i].name, 0
-			view = map[string]string{"A": "C", "C": "A"}[view]
-		case tn3270.KeyEnter:
-			if v := strings.ToUpper(field(r, "view")); v == "A" || v == "B" || v == "C" {
-				view, only, top = v, "", 0
-			}
 		}
 	}
 }

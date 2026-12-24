@@ -1,7 +1,6 @@
 package bbs
 
 import (
-	"cmp"
 	"math"
 	"os"
 	"path/filepath"
@@ -333,88 +332,6 @@ func (s *Server) left(within time.Duration) []loginEntry {
 	return out
 }
 
-// screenTimes measures how long the screens take to answer.
-type screenTimes struct {
-	mu sync.Mutex
-	m  map[[2]string]*[60]times // by screen and user
-}
-
-type times struct {
-	minute       int64
-	count        int
-	total, worst time.Duration
-}
-
-func (t *times) add(o times) {
-	t.count += o.count
-	t.total += o.total
-	t.worst = max(t.worst, o.worst)
-}
-
-func (t *screenTimes) add(screen, user string, d time.Duration) {
-	now := time.Now().Unix() / 60
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.m == nil {
-		t.m = map[[2]string]*[60]times{}
-	}
-	k := [2]string{screen, user}
-	if t.m[k] == nil {
-		t.m[k] = new([60]times)
-	}
-	c := &t.m[k][now%60]
-	if c.minute != now {
-		*c = times{minute: now}
-	}
-	c.add(times{count: 1, total: d, worst: d})
-}
-
-// summary is a line of the response time analysis.
-type summary struct {
-	name  string
-	all   times
-	parts [12]times // of five minutes each, the oldest first
-}
-
-// summarize adds up the last hour by screen, or by user; only is the user or
-// the screen that counts, or empty.
-func (t *screenTimes) summarize(byUser bool, only string) []summary {
-	now := time.Now().Unix() / 60
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	m := map[string]*summary{}
-	for k, minutes := range t.m {
-		name, other := screenName(k[0]), k[1]
-		if byUser {
-			name, other = other, name
-		}
-		if only != "" && other != only {
-			continue
-		}
-		for _, c := range minutes {
-			age := now - c.minute
-			if c.count == 0 || age >= 60 {
-				continue
-			}
-			s := m[name]
-			if s == nil {
-				s = &summary{name: name}
-				m[name] = s
-			}
-			s.all.add(c)
-			s.parts[11-age/5].add(c)
-		}
-	}
-	var out []summary
-	for _, s := range m {
-		out = append(out, *s)
-	}
-	slices.SortFunc(out, func(a, b summary) int {
-		return cmp.Or(cmp.Compare(b.all.total, a.all.total), strings.Compare(a.name, b.name))
-	})
-	return out
-}
-
 // activity is the short name of a screen in lists of users.
 func activity(at string) string {
 	if n := activities[at]; n != "" {
@@ -429,4 +346,4 @@ var activities = map[string]string{"main_menu": "MENU", "extended_menu": "MENU",
 	"direct_messages": "DM", "note_view": "NOTES", "new_note": "NOTES", "poll_view": "POLLS", "poll_comments": "POLLS", "password_reset": "LOGON"}
 
 var screenNames = map[string]string{"dm": "Direct Message", "oneliners": "One Liners", "tso": "Command Line", "sdsf": "SDSF", "ispf": "ISPF Editor",
-	"rolodex": "User Rolodex", "dslist": "DSLIST", "dbmon": "DBMON", "deltamon": "DELTAMON", "basic": "BASIC", "assembler": "Assembler", "infocom": "Infocom"}
+	"rolodex": "User Rolodex", "dslist": "DSLIST", "dbmon": "DBMON", "deltamon": "DELTAMON", "usercpu": "User CPU", "rtmon": "RT Monitor", "basic": "BASIC", "assembler": "Assembler", "infocom": "Infocom"}

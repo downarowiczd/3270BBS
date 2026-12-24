@@ -95,6 +95,7 @@ type Session struct {
 	where     atomic.Pointer[string]
 	answered  time.Time // when the screen code got the last key; owned by run
 	asked     string    // the screen that got it
+	askedDB   int64     // and what the database had taken by then
 	started   time.Time
 	cancelled chan struct{}
 	saver     bool // no screen saver over this panel
@@ -316,7 +317,9 @@ func (st *Station) accept(r request) {
 		d := time.Since(s.answered)
 		st.busy.Add(d.Microseconds())
 		if u := st.User(); u != nil && !s.ticked {
-			st.srv.screens.add(s.asked, u.Name, d)
+			// The other users' calls count as well, so this is an upper limit.
+			db := time.Duration(st.srv.DB.Stats.Micros.Load()-s.askedDB) * time.Microsecond
+			st.srv.screens.add(s.asked, u.Name, d, min(d, db))
 		}
 	}
 	if r.run != nil {
@@ -350,7 +353,7 @@ func (s *Session) answer(r reply) {
 		return
 	}
 	s.pending, s.ticked = nil, r.tick
-	s.answered, s.asked = time.Now(), s.At()
+	s.answered, s.asked, s.askedDB = time.Now(), s.At(), s.srv.DB.Stats.Micros.Load()
 	p.reply <- r
 }
 
