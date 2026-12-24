@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3270 terminal</title>
+<link rel="stylesheet" href="/web3270/web3270.css">
+</head>
+<body>
+<header>
+  <strong id="name">3270 terminal</strong>
+  <label>Model
+    <select id="model">
+      <option value="2">2 (24 x 80)</option>
+      <option value="3">3 (32 x 80)</option>
+      <option value="4">4 (43 x 80)</option>
+    </select>
+  </label>
+  <button type="button" id="connect">Connect</button>
+  <button type="button" id="smaller" title="Smaller text">A-</button>
+  <button type="button" id="larger" title="Larger text">A+</button>
+  <button type="button" id="help">Keys</button>
+</header>
+<main>
+  <div id="screen" tabindex="0" role="application" aria-label="3270 screen"></div>
+  <div id="status"><span id="lock"></span><span id="mode"></span><span id="note" role="status"></span><span id="where"></span></div>
+</main>
+<footer id="keys"></footer>
+<dialog id="helpbox">
+  <h2>Keyboard</h2>
+  <table>
+    <tr><td>Enter</td><td>ENTER</td></tr>
+    <tr><td>F1 - F12</td><td>F1 - F12</td></tr>
+    <tr><td>Shift + F1 - F12</td><td>F13 - F24</td></tr>
+    <tr><td>Pause, or Ctrl + Backspace</td><td>CLEAR</td></tr>
+    <tr><td>Alt + 1, 2, 3</td><td>PA1, PA2, PA3</td></tr>
+    <tr><td>Tab, Shift + Tab</td><td>Next field, previous field</td></tr>
+    <tr><td>Home, Ctrl + Home</td><td>First field</td></tr>
+    <tr><td>End</td><td>End of the text in the field</td></tr>
+    <tr><td>Shift + End</td><td>Erase to the end of the field</td></tr>
+    <tr><td>Insert</td><td>Insert mode</td></tr>
+    <tr><td>Escape</td><td>RESET</td></tr>
+    <tr><td>Ctrl + C, Ctrl + V</td><td>Copy the marked text, paste</td></tr>
+  </table>
+  <p>Click to move the cursor. A web address on the screen opens in a new tab.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script src="/web3270/config.js"></script>
+<script src="/web3270/web3270.js"></script>
+</body>
+</html>

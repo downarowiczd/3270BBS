@@ -18,6 +18,7 @@ Users of the 3270BBS can read the extensive 3270BBS User Guide [here](https://gi
 - [Platform Support](#platform-support)
 - [Features](#features)
 - [Installation](#installation)
+- [Building from Source](#building-from-source)
 - [Configuration](#configuration)
   - [Basic Configuration](#basic-configuration)
   - [TLS Terminal Access](#tls-terminal-access)
@@ -125,6 +126,23 @@ Learn how to adapt the 3270bbs.cnf configuration file manually from [this](https
 4. Announce your new BBS and consider submitting it to be listed in the Public Servers section
   
 For installation questions, reach out to moshix on [Forum3270](https://www.moshix.tech:3270).
+
+## Building from Source
+
+This fork contains Go source for the BBS. The original source was lost, so it was rebuilt, with moshix's permission, from the guides in this repository and from the released 4.4.3 binary. It keeps the original's configuration file, database schema and file formats. It needs Go 1.26 or later and no C compiler:
+
+```
+go build -o 3270BBS .
+./3270BBS
+```
+
+Run it in this directory, because it reads `static`, `templates`, `infocom` and the dictionaries from its working directory. The first start opens the setup wizard, which writes `3270bbs.cnf`, creates the database and shows a generated password for `admin` (not `admin/admin` as in the binary). It needs a terminal. `go test ./...` runs the tests.
+
+Things to know about the rebuilt parts:
+
+- **Newsgroups** need a PostgreSQL database that the member systems share. `internal/federated/newsgroups.sql` creates the tables. The original has no such script, so the tables were derived from what its program reads and writes.
+- **NJE** was tried between two copies of this program, not with a mainframe or the original.
+- **Outshine** keeps its sheets as `.xlsx` files in `spreadsheets`, in the original's format. Links to another user's sheet work here; the released binary has them switched off.
 
 ## Configuration
 

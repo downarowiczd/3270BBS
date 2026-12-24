@@ -1,0 +1,19 @@
+==================================================
+       WELCOME TO S/360 ASSEMBLER!
+==================================================
+
+THIS IS YOUR FIRST ASSEMBLER PROGRAM
+IT DEMONSTRATES:
+  - INPUT/OUTPUT WITH XREAD/XPRNT
+  - STRING HANDLING WITH MVC
+
+==================================================
+
+WHAT IS YOUR NAME?
+HELLO, MOSHE
+
+SIMPLE ARITHMETIC: 25 + 17 =
+RESULT:
+         42
+
+THANK YOU FOR TRYING THE ASSEMBLER! GOODBYE!

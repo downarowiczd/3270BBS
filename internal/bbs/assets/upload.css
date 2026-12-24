@@ -1,0 +1,40 @@
+/* PASTEBIN upload page. Plain and light; dark when the system is. */
+:root {
+  --bg: #f6f7f4; --fg: #1d221d; --muted: #5d665d; --accent: #1f7a3a;
+  --box: #ffffff; --line: #c9d0c7; --err: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111511; --fg: #e3e8e2; --muted: #9aa49a; --accent: #4cc26f;
+          --box: #1a201a; --line: #2f392f; --err: #ff8a80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+       font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.5rem; margin: 0 0 .5rem; color: var(--accent); }
+.lead { margin-top: 0; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+#drop { border: 2px dashed var(--line); border-radius: 10px; background: var(--box);
+        padding: 2rem 1rem; text-align: center; cursor: pointer; }
+#drop p { margin: .25rem 0; }
+#drop.over { border-color: var(--accent); }
+#file { position: absolute; left: -9999px; }
+.button, button { display: inline-block; border: 0; border-radius: 6px; cursor: pointer;
+                  background: var(--accent); color: #fff; font: inherit; padding: .45rem 1rem; }
+button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+button:disabled { opacity: .5; cursor: default; }
+#chosen, #done { margin-top: 1.25rem; padding: 1rem; background: var(--box);
+                 border: 1px solid var(--line); border-radius: 10px; }
+#preview { display: block; max-width: 100%; max-height: 20rem; margin: 0 auto 1rem; }
+#desc { width: 100%; font: inherit; padding: .4rem; border: 1px solid var(--line);
+        border-radius: 6px; background: var(--bg); color: var(--fg); }
+#name { font-weight: 600; word-break: break-all; }
+.muted { color: var(--muted); }
+progress { width: 100%; }
+#message { min-height: 1.5rem; }
+#message.error { color: var(--err); }
+.linkrow { display: flex; gap: .5rem; }
+#link { flex: 1; min-width: 0; font: 1rem ui-monospace, Menlo, Consolas, monospace;
+        padding: .4rem; border: 1px solid var(--line); border-radius: 6px;
+        background: var(--bg); color: var(--fg); }
+[hidden] { display: none !important; }
